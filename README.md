@@ -177,7 +177,7 @@ Modules/Blog/
 
 ## Requirements
 
-PHP 8.3+ and Laravel 13 for the current version. See [Versions](#versions) for older Laravel releases.
+PHP 8.3+ and Laravel 13.
 
 ## Install
 
@@ -240,17 +240,6 @@ php artisan module:list           # list modules and their status
 php artisan module:disable Blog   # stop booting the module
 php artisan module:enable Blog    # boot it again
 ```
-
-## Versions
-
-| Laravel | laravel-modules |
-|---------|-----------------|
-| 13      | ^13.0           |
-| 12      | ^12.0           |
-| 11      | ^11.0           |
-| 10      | ^10.0           |
-
-Older Laravel versions use the matching major: 5.4 uses ^1.0, 5.5 uses ^2.0, through Laravel 9 with ^9.0.
 
 ## Documentation
 

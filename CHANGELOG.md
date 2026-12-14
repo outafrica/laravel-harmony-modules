@@ -1,9 +1,20 @@
 # Changelog
 
-All Notable changes to `laravel-modules` will be documented in this file.
+## Unreleased
 
-See https://github.com/nWidart/laravel-modules/releases for the latest releases.
-From 11.0.11 until the first automated release (made by `.github/workflows/release.yml`), this file is incomplete: those releases are documented in GitHub Releases.
+Built from nWidart/laravel-modules 13.6.1, which this package takes the place of.
+
+- Creates modules in Rust and Go, and the companion apps that run them, with `module:make --lang`
+- Passes web requests from the PHP app to modules in Rust and Go
+- Builds and runs the companion apps with `module:serve`
+- Migrates and rolls back one module in any language with `module:migrate` and `module:migrate-rollback`
+- Accepts an optional `down` in Rust migrations
+- Connects the shared login of laravel-harmony with `module:companion`
+- Adds `language` and `routes.prefix` to `module.json`
+
+# Changes in nWidart/laravel-modules, before this package
+
+From 11.0.11 until its first automated release, this list is incomplete. See [its releases](https://github.com/nWidart/laravel-modules/releases).
 
 ## 13.6.1 - 2026-12-12
 
