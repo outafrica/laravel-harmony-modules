@@ -19,3 +19,6 @@
 /art                export-ignore
 /docs               export-ignore
 /benchmarks         export-ignore
+/rust               export-ignore
+/go                 export-ignore
+/e2e                export-ignore

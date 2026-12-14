@@ -1,0 +1,1 @@
+{ "name": "Payments", "alias": "payments", "language": "rust", "routes": { "prefix": "payments" }, "priority": 0 }

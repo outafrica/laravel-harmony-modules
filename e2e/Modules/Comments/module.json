@@ -1,0 +1,1 @@
+{ "name": "Comments", "alias": "comments", "language": "go", "routes": { "prefix": "comments" }, "priority": 0 }

@@ -45,6 +45,46 @@ A companion doesn't get your app's own environment, because Rust and Go reject s
 
 `module:migrate` and `module:migrate-rollback` are the only module commands that reach a companion so far. The others say so. Creating Rust and Go modules, building the companions and passing web requests on to them are still to come.
 
+### A Rust module
+
+Laravel Rust only runs migrations forward. The package's own `migrations!` macro also accepts a `down`:
+
+```rust
+laravel_harmony_modules::migrations!(fn migrations = "database/migrations");
+
+impl ServiceProvider for PaymentsServiceProvider {
+    fn register(&self, app: &mut Registrar) {
+        migrations().register(app);
+    }
+}
+```
+
+```rust
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+    tx.schema().create("payments", |table| { table.id(); }).await
+}
+
+pub async fn down(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+    tx.schema().drop("payments").await
+}
+```
+
+A rollback stops before it undoes anything if one of the migrations has no `down`. It works with Laravel Rust as released. The macro is based on Laravel's and uses three names that Laravel keeps hidden, so each new Laravel Rust release needs a test run first.
+
+The companion adds its modules by name:
+
+```rust
+providers.add(Modules::default().with("Payments", PaymentsServiceProvider));
+```
+
+### A Go module
+
+`Down` is a field of Laravel's own `db.Migration`. It is [proposed to Laravel Go](https://github.com/laravel/go-framework/pull/680) and not in a release, so the Go package only builds with our version of the framework for now.
+
+### Tests
+
+[e2e/run.sh](e2e/run.sh) makes a new Laravel app with modules in all three languages, and migrates and rolls back each one.
+
 ## What it does in PHP
 
 - Splits a large Laravel app into modules that live in `Modules/`.

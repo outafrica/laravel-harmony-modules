@@ -1,0 +1,21 @@
+[workspace]
+members = ["macros"]
+
+[package]
+name = "laravel-harmony-modules"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Modules for Laravel Rust apps, beside modules in PHP and Go"
+license = "MIT"
+publish = false
+
+[dependencies]
+laravel-harmony-modules-macros = { version = "0.1.0", path = "macros" }
+# Our migrations! macro uses hidden names of this release, so allow a newer one only after its tests pass.
+laravel-rust = { version = "0.3.0", default-features = false, features = ["database"] }
+serde_json = "1"
+
+[dev-dependencies]
+laravel-rust = { version = "0.3.0", default-features = false, features = ["database-sqlite"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
