@@ -7,6 +7,7 @@ use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Http\Request;
 use Nwidart\Modules\Companion;
 use Nwidart\Modules\Contracts\RepositoryInterface;
+use Nwidart\Modules\Support\SharedLogin;
 use Psr\Http\Message\ResponseInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
@@ -201,7 +202,8 @@ class ForwardToCompanion
 
         // PHP, Rust and Go all call this cookie the same, and JavaScript sends it back with forms. Below
         // the module's own address, the browser prefers this one. Anywhere else, the app's own counts.
-        foreach ($answer->headers->getCookies() as $cookie) {
+        // With the shared login there is only one token.
+        foreach (SharedLogin::isUsed() ? [] : $answer->headers->getCookies() as $cookie) {
             if ($cookie->getName() === 'XSRF-TOKEN' && $cookie->getPath() === '/') {
                 $answer->headers->removeCookie('XSRF-TOKEN', '/', $cookie->getDomain());
                 $answer->headers->setCookie($cookie->withPath($prefix));

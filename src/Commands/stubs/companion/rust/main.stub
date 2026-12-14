@@ -3,9 +3,5 @@
 mod modules;
 
 fn main() -> std::process::ExitCode {
-    laravel::Application::configure()
-        .with_providers(|providers| {
-            providers.add(modules::all());
-        })
-        .run()
+    modules::configure(laravel::Application::configure()).run()
 }

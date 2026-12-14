@@ -7,4 +7,4 @@ publish = false
 
 [dependencies]
 laravel-harmony-modules = { path = "$PACKAGE$" }
-laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
+$LOGIN$laravel-rust = { version = "0.3", default-features = false, features = ["database"] }

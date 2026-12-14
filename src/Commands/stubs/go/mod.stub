@@ -6,3 +6,4 @@ require go.laravel.com v0.3.0
 
 // No release of Laravel Go has Down yet: https://github.com/laravel/go-framework/pull/680
 replace go.laravel.com => $GO_FRAMEWORK$
+$LOGIN$

@@ -44,11 +44,49 @@ Your PHP app passes on every request to `/payments`, `/api/payments` and the add
 
 - A disabled module's addresses give a 404. If the companion isn't running, they give a 503.
 - **Your PHP middleware doesn't run for these requests.** Check who may see a page in the module itself.
-- **Each language has its own login session.** A visitor who is logged in to your PHP app is not logged in to a Rust or Go module.
+- **Each language has its own login session,** unless you [share the login](#one-login-for-every-language).
 - PHP takes file uploads apart before your app sees them, so your app puts them together again. PHP's upload limits apply, and it changes dots and spaces in field names to `_`.
 - WebSockets don't work this way.
 
 The companions only listen on the same machine, on ports 8701 and 8702. Change these with `MODULES_RUST_PORT` and `MODULES_GO_PORT`. They refuse every request without a secret that your app makes from its `APP_KEY`.
+
+### One login for every language
+
+Install [laravel-harmony](https://github.com/outafrica/laravel-harmony) in your PHP app and follow the PHP part of its README. Then connect it:
+
+```bash
+php artisan module:companion
+```
+
+Run `module:serve` again. A login, logout, "remember me" or flash message in one language now counts in all of them. You set nothing in Rust or Go: the modules get your app's session, password, Sanctum and Passport settings.
+
+In a Rust module, `HostUser` is the person who is logged in:
+
+```rust
+use laravel::auth::Auth;
+use laravel_harmony::HostUser;
+
+pub async fn index(auth: Auth<HostUser>) -> laravel::Result<String> {
+    Ok(auth.user().await?.map_or("guest".into(), |user| user.email.clone()))
+}
+```
+
+In a Go module:
+
+```go
+func index(r *web.Request) *web.Response {
+	if user := auth.User[harmony.HostUser](r); user != nil {
+		return web.Text(user.Email)
+	}
+
+	return web.Text("guest")
+}
+```
+
+- **Modules you made before installing laravel-harmony** need its line in their own `Cargo.toml` or `go.mod`. Copy it from a new module.
+- **Some settings can't be followed in Rust and Go:** a users table that isn't `users` in the default database, sessions in another connection, a Redis cluster, socket or certificate, partitioned cookies, and password hashing other than bcrypt. The modules then don't start, and the message names the setting.
+- **On a server with programs you built first,** build them again after `module:companion`.
+- laravel-harmony is not for production yet. Its own README says what is missing.
 
 ### Settings
 
@@ -111,6 +149,8 @@ A rollback stops before it undoes anything if one of the migrations has no `down
 ### Tests
 
 [e2e/run.sh](e2e/run.sh) makes a new Laravel app, makes modules in all three languages, migrates and rolls back each one, and sends real web requests to the Rust and Go modules, including attempts to get past the secret.
+
+[e2e/login.sh](e2e/login.sh) runs laravel-harmony's own login tests and attacks on modules that this package generates. It needs a checkout of laravel-harmony.
 
 ## What it does in PHP
 

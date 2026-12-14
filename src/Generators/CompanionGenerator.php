@@ -9,6 +9,7 @@ use Nwidart\Modules\Contracts\RepositoryInterface;
 use Nwidart\Modules\Exceptions\CompanionNotConfigured;
 use Nwidart\Modules\Module;
 use Nwidart\Modules\Support\GeneratorRun;
+use Nwidart\Modules\Support\SharedLogin;
 use Nwidart\Modules\Support\Stub;
 
 /**
@@ -20,6 +21,9 @@ class CompanionGenerator
 
     /** Our version of Laravel Go, whose migrations have a Down. */
     private const GO_FRAMEWORK = 'github.com/outafrica/go-framework v0.0.0-20261213160710-2be65b5b948f';
+
+    /** What finds laravel-harmony in Cargo.toml or go.mod. */
+    public const LOGIN_LINE = '~^\s*(?:require\s+)?(?:laravel-harmony = |github\.com/outafrica/laravel-harmony/go v)~m';
 
     private const LIST_START = '# Your modules. module:make and module:delete keep the lines up to the end mark.';
 
@@ -63,6 +67,7 @@ class CompanionGenerator
             'package' => $this->relative($path, $this->package()),
             'go_package' => $this->goPackage($name),
             'go_framework' => self::GO_FRAMEWORK,
+            'login' => $this->login($path),
         ];
 
         $files = ['module.json' => 'language-json'] + match ($this->language) {
@@ -131,9 +136,11 @@ class CompanionGenerator
             ? $this->files->get("{$folder}/{$manifest}")
             : (string) new Stub('/companion/'.$this->language.($this->language === 'rust' ? '/cargo.stub' : '/mod.stub'), $replaces);
 
+        $login = $this->login($folder) === '' ? 'modules' : 'modules-login';
+
         if ($this->language === 'rust') {
             $this->write("{$folder}/{$manifest}", $this->cargo($content, $folder, $modules));
-            $this->write("{$folder}/src/modules.rs", (string) new Stub('/companion/rust/modules.stub', [
+            $this->write("{$folder}/src/modules.rs", (string) new Stub("/companion/rust/{$login}.stub", [
                 'modules' => $this->lines($modules, fn (string $name) => "\n        .with(\"{$name}\", module_".strtolower($name)."::{$name}ServiceProvider)"),
             ]));
 
@@ -141,7 +148,7 @@ class CompanionGenerator
         }
 
         $this->write("{$folder}/{$manifest}", $this->goMod($content, $folder, $modules));
-        $this->write("{$folder}/modules.go", (string) new Stub('/companion/go/modules.stub', [
+        $this->write("{$folder}/modules.go", (string) new Stub("/companion/go/{$login}.stub", [
             'imports' => $this->lines($modules, fn (string $name) => "\n\t\"modules/{$this->goPackage($name)}\""),
             'modules' => $modules === [] ? '' : $this->lines($modules, fn (string $name) => "\n\t\tmodules.Module{Name: \"{$name}\", Package: {$this->goPackage($name)}.New()},")."\n\t",
         ]));
@@ -169,7 +176,7 @@ class CompanionGenerator
         $list = $this->list($content) ?? throw CompanionNotConfigured::list("{$folder}/Cargo.toml", self::LIST_START, self::LIST_END);
         $lines = $this->lines($modules, fn (string $name, string $path) => 'module-'.strtolower($name)." = { path = \"{$this->relative($folder, $path)}\" }\n");
 
-        return substr_replace($content, $lines, ...$list);
+        return substr_replace($content, $this->login($folder).$lines, ...$list);
     }
 
     /**
@@ -198,10 +205,28 @@ class CompanionGenerator
      */
     private function goMod(string $content, string $folder, array $modules): string
     {
-        $content = rtrim((string) preg_replace('/^\s*(?:require\s+|replace\s+)?modules\/\w+ (?:v0\.0\.0|=>).*\n?/m', '', $content))."\n";
+        $content = rtrim((string) preg_replace('/^\s*(?:require\s+|replace\s+)?(?:modules\/\w+|github\.com\/outafrica\/laravel-harmony\/go) (?:v0\.0\.0|=>).*\n?/m', '', $content))."\n";
 
-        return $content.$this->lines($modules, fn (string $name, string $path) => "\nrequire modules/{$this->goPackage($name)} v0.0.0\n"
+        return $content.$this->login($folder).$this->lines($modules, fn (string $name, string $path) => "\nrequire modules/{$this->goPackage($name)} v0.0.0\n"
             ."\nreplace modules/{$this->goPackage($name)} => {$this->relative($folder, $path)}\n");
+    }
+
+    /**
+     * The lines that add laravel-harmony to the Cargo.toml or go.mod in a folder, if it is installed.
+     */
+    private function login(string $folder): string
+    {
+        $library = SharedLogin::library($this->language);
+
+        if ($library === null) {
+            return '';
+        }
+
+        $path = $this->relative($folder, (string) realpath($library));
+
+        return $this->language === 'rust'
+            ? "laravel-harmony = { path = \"{$path}\", features = [\"redis\"] }\n"
+            : "\nrequire github.com/outafrica/laravel-harmony/go v0.0.0\n\nreplace github.com/outafrica/laravel-harmony/go => {$path}\n";
     }
 
     private function goPackage(string $name): string

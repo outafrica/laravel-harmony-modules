@@ -4,7 +4,9 @@ namespace Nwidart\Modules;
 
 use Illuminate\Support\Str;
 use Nwidart\Modules\Exceptions\CompanionNotConfigured;
+use Nwidart\Modules\Generators\CompanionGenerator;
 use Nwidart\Modules\Support\DatabaseUrl;
+use Nwidart\Modules\Support\SharedLogin;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
@@ -50,12 +52,24 @@ class Companion
             'APP_KEY' => config('app.key'),
             'APP_NAME' => config('app.name'),
             'APP_URL' => config('app.url'),
-            // Each language can only read its own session, so they must not share a cookie.
-            'SESSION_COOKIE' => Str::slug((string) config('app.name'), '_')."_{$language}_session",
+            'APP_PREVIOUS_KEYS' => implode(',', (array) config('app.previous_keys')) ?: null,
             'SERVER_HOST' => '127.0.0.1',
             'SERVER_PORT' => self::port($language),
             'MODULES_COMPANION_SECRET' => self::secret(),
         ];
+
+        if (SharedLogin::isUsed()) {
+            $manifest = $path.($language === 'rust' ? '/Cargo.toml' : '/go.mod');
+
+            if ($path !== null && is_file($manifest) && preg_match(CompanionGenerator::LOGIN_LINE, (string) file_get_contents($manifest)) !== 1) {
+                throw CompanionNotConfigured::loginNotConnected($language);
+            }
+
+            $environment += SharedLogin::environment($environment);
+        } else {
+            // Each language can only read its own session, so they must not share a cookie.
+            $environment += ['SESSION_COOKIE' => Str::slug((string) config('app.name'), '_')."_{$language}_session"];
+        }
 
         if (! array_key_exists('DATABASE_URL', $environment)) {
             $environment['DATABASE_URL'] = DatabaseUrl::from(config('database.connections.'.config('database.default')) ?? [], $language);
