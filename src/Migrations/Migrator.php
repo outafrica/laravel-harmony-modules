@@ -241,7 +241,7 @@ class Migrator
     }
 
     /**
-     * Rollback the last batch of migrations.
+     * Rollback the last batch of migrations, or the last $steps migrations.
      *
      * Without $pretend, returns the names of the rolled back migrations. With $pretend,
      * nothing is run or deleted, and the SQL each down() would run is returned instead,
@@ -249,9 +249,13 @@ class Migrator
      *
      * @return array<int, string>|array<string, array<int, string>>
      */
-    public function rollback(bool $pretend = false)
+    public function rollback(bool $pretend = false, ?int $steps = null)
     {
-        return $this->rollbackMigrations($this->getLast($this->getMigrations(true))->toArray(), $pretend);
+        $migrations = $steps === null
+            ? $this->getLast($this->getMigrations(true))->toArray()
+            : $this->getLastSteps($this->getMigrations(true), $steps);
+
+        return $this->rollbackMigrations($migrations, $pretend);
     }
 
     /**
@@ -541,6 +545,23 @@ class Migrator
         }
 
         return $table->max('batch');
+    }
+
+    /**
+     * Get the migrations that ran last, latest first.
+     *
+     * @param  array<int, string>  $migrations
+     * @return array<int, string>
+     */
+    private function getLastSteps(array $migrations, int $steps): array
+    {
+        return $this->table()
+            ->whereIn('migration', $migrations)
+            ->orderByDesc('batch')
+            ->orderByDesc('migration')
+            ->limit($steps)
+            ->pluck('migration')
+            ->all();
     }
 
     /**

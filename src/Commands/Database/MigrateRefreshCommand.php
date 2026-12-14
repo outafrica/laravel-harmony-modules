@@ -28,6 +28,8 @@ class MigrateRefreshCommand extends BaseCommand implements ConfirmableCommand
      */
     protected $description = 'Rollback & re-migrate the modules migrations.';
 
+    protected bool $onlyPhp = true;
+
     /**
      * @param  string  $name
      */

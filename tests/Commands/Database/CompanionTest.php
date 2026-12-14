@@ -1,0 +1,137 @@
+<?php
+
+namespace Nwidart\Modules\Tests\Commands\Database;
+
+use Illuminate\Contracts\Console\Kernel;
+use Nwidart\Modules\Contracts\RepositoryInterface;
+use Nwidart\Modules\Facades\Module;
+use Nwidart\Modules\Tests\BaseTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+class CompanionTest extends BaseTestCase
+{
+    /** What the companion below writes down: its arguments, folder and environment. */
+    private string $record;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->createModule('Payments');
+        $file = base_path('modules/Payments/module.json');
+        file_put_contents($file, json_encode(['language' => 'rust'] + json_decode(file_get_contents($file), true)));
+        $this->app[RepositoryInterface::class]->resetModules();
+
+        $this->record = tempnam(sys_get_temp_dir(), 'companion');
+        $this->companion('exit(0);');
+    }
+
+    protected function tearDown(): void
+    {
+        Module::prohibitDestructiveCommands(false);
+        $this->app['env'] = 'testing';
+        $this->app[RepositoryInterface::class]->delete('Payments');
+        unlink($this->record);
+        parent::tearDown();
+    }
+
+    private function companion(string $then, array $settings = []): void
+    {
+        $write = 'file_put_contents('.var_export($this->record, true).', json_encode(["arguments" => array_slice($argv, 1), "folder" => getcwd(), "environment" => getenv()]));';
+
+        config(['modules.companions.rust' => ['command' => [PHP_BINARY, '-r', $write.$then, '--'], ...$settings]]);
+    }
+
+    private function recorded(string $key): mixed
+    {
+        return json_decode((string) file_get_contents($this->record), true)[$key] ?? null;
+    }
+
+    public static function commands(): array
+    {
+        return [
+            'migrate' => ['module:migrate', [], ['module:migrate', 'Payments', '--no-interaction']],
+            'migrate with --force' => ['module:migrate', ['--force' => true], ['module:migrate', 'Payments', '--force', '--no-interaction']],
+            // This command asks in production itself, so the companion must not ask again.
+            'rollback' => ['module:migrate-rollback', [], ['module:migrate-rollback', 'Payments', '--force', '--no-interaction']],
+            'rollback with --step' => ['module:migrate-rollback', ['--step' => '2'], ['module:migrate-rollback', 'Payments', '--step=2', '--force', '--no-interaction']],
+        ];
+    }
+
+    #[DataProvider('commands')]
+    public function test_a_module_in_another_language_runs_the_command_in_its_companion(string $command, array $options, array $arguments)
+    {
+        $this->assertSame(0, $this->artisan($command, ['module' => ['payments'], '--no-interaction' => true, ...$options]));
+        $this->assertSame($arguments, $this->recorded('arguments'));
+    }
+
+    public function test_the_companions_output_and_failure_come_back()
+    {
+        $this->companion('echo "from the companion"; exit(3);');
+
+        $this->assertSame(1, $this->artisan('module:migrate', ['module' => ['Payments'], '--no-interaction' => true]));
+        $this->assertStringContainsString('from the companion', $this->app[Kernel::class]->output());
+    }
+
+    public function test_a_companion_gets_its_own_environment_and_not_the_apps()
+    {
+        putenv('COMPANION_TEST_SECRET=leaked');
+        $_ENV['COMPANION_TEST_SECRET'] = $_SERVER['COMPANION_TEST_SECRET'] = 'leaked';
+
+        try {
+            $this->companion('', ['path' => sys_get_temp_dir(), 'environment' => ['DATABASE_URL' => 'sqlite://test', 'EMPTY' => null]]);
+            $this->artisan('module:migrate', ['module' => ['Payments'], '--no-interaction' => true]);
+        } finally {
+            putenv('COMPANION_TEST_SECRET');
+            unset($_ENV['COMPANION_TEST_SECRET'], $_SERVER['COMPANION_TEST_SECRET']);
+        }
+
+        $environment = $this->recorded('environment');
+        $this->assertSame('sqlite://test', $environment['DATABASE_URL']);
+        $this->assertSame(getenv('PATH'), $environment['PATH']);
+        $this->assertArrayNotHasKey('COMPANION_TEST_SECRET', $environment);
+        $this->assertArrayNotHasKey('APP_ENV', $environment);
+        $this->assertArrayNotHasKey('EMPTY', $environment);
+        $this->assertSame(realpath(sys_get_temp_dir()), realpath($this->recorded('folder')));
+    }
+
+    public function test_a_prohibited_or_unconfirmed_rollback_never_reaches_the_companion()
+    {
+        $this->app['env'] = 'production';
+        $this->assertSame(1, $this->artisan('module:migrate-rollback', ['module' => ['Payments'], '--no-interaction' => true]));
+
+        Module::prohibitDestructiveCommands();
+        $this->assertSame(1, $this->artisan('module:migrate-rollback', ['module' => ['Payments'], '--force' => true]));
+
+        $this->assertNull($this->recorded('arguments'));
+    }
+
+    public static function unsupported(): array
+    {
+        return [
+            'an option' => ['module:migrate', ['--pretend' => true], '--pretend'],
+            'a rollback option' => ['module:migrate-rollback', ['--database' => 'tenant'], '--database'],
+            'reset' => ['module:migrate-reset', [], 'module:migrate-reset'],
+            'refresh' => ['module:migrate-refresh', [], 'module:migrate-refresh'],
+            'status' => ['module:migrate-status', [], 'module:migrate-status'],
+            'seed' => ['module:seed', [], 'module:seed'],
+        ];
+    }
+
+    #[DataProvider('unsupported')]
+    public function test_what_a_companion_cannot_do_is_an_error(string $command, array $options, string $named)
+    {
+        $this->assertSame(1, $this->artisan($command, ['module' => ['Payments'], ...$options]));
+        $output = $this->app[Kernel::class]->output();
+        $this->assertStringContainsString($named, $output);
+        $this->assertStringContainsString('rust', $output);
+        $this->assertNull($this->recorded('arguments'));
+    }
+
+    public function test_a_language_without_a_companion_is_an_error()
+    {
+        config(['modules.companions' => []]);
+
+        $this->assertSame(1, $this->artisan('module:migrate', ['module' => ['Payments']]));
+        $this->assertStringContainsString('modules.companions.rust', $this->app[Kernel::class]->output());
+    }
+}

@@ -32,6 +32,8 @@ class SeedCommand extends BaseCommand
      */
     protected $description = 'Run database seeder from the specified module or from all modules.';
 
+    protected bool $onlyPhp = true;
+
     /**
      * Whether a db:seed call failed for the module being seeded.
      */

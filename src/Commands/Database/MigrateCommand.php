@@ -34,6 +34,12 @@ class MigrateCommand extends BaseCommand
 
         $this->components->twoColumnDetail("Running Migration <fg=cyan;options=bold>{$module->getName()}</> Module");
 
+        if (! $module->isPhp()) {
+            $this->runInCompanion($module, $this->option('force') ? ['--force'] : [], ['pretend', 'database', 'seed', 'subpath']);
+
+            return;
+        }
+
         $paths = $this->getMigrationPaths($module);
 
         if (is_null($paths)) {

@@ -8,7 +8,9 @@ use Illuminate\Console\Prohibitable;
 use Illuminate\Contracts\Console\PromptsForMissingInput;
 use Illuminate\Support\Collection;
 use Laravel\Prompts\Exceptions\NonInteractiveValidationException;
+use Nwidart\Modules\Companion;
 use Nwidart\Modules\Contracts\ConfirmableCommand;
+use Nwidart\Modules\Exceptions\CompanionNotConfigured;
 use Nwidart\Modules\Module;
 use Nwidart\Modules\Traits\InteractsWithModuleRepository;
 use Nwidart\Modules\Traits\ValidatesModuleArgument;
@@ -32,6 +34,11 @@ abstract class BaseCommand extends Command implements PromptsForMissingInput
      * Whether the action failed for at least one module during this run.
      */
     private bool $hasFailures = false;
+
+    /**
+     * Whether the command only works on modules written in PHP.
+     */
+    protected bool $onlyPhp = false;
 
     /**
      * Create a new console command instance.
@@ -155,11 +162,64 @@ abstract class BaseCommand extends Command implements PromptsForMissingInput
         $modules = (array) $this->argument('module');
 
         foreach ($modules as $module) {
+            if ($this->onlyPhp && ! $this->getModuleModel($module)->isPhp()) {
+                $this->refuse($module);
+
+                continue;
+            }
+
             $result = $this->executeAction($module);
 
             if ($result === false || (is_int($result) && $result !== Command::SUCCESS)) {
                 $this->markAsFailed();
             }
+        }
+    }
+
+    /**
+     * Say that the command cannot run on a module in another language. With --all it is only passed over.
+     */
+    private function refuse(string $module): void
+    {
+        $language = $this->getModuleModel($module)->getLanguage();
+        $message = "Module [{$module}] is written in {$language}, which {$this->getName()} does not support.";
+
+        if ($this->option(strtolower(self::ALL))) {
+            $this->components->warn($message);
+
+            return;
+        }
+
+        $this->components->error($message);
+        $this->markAsFailed();
+    }
+
+    /**
+     * Run this command in the companion of a module written in another language.
+     *
+     * @param  array<int, string>  $options  The options to pass on.
+     * @param  array<int, string>  $unsupported  The names of options that only work on PHP modules.
+     */
+    protected function runInCompanion(Module $module, array $options, array $unsupported): void
+    {
+        foreach ($unsupported as $option) {
+            if ($this->option($option)) {
+                $this->components->error("Module [{$module->getName()}] is written in {$module->getLanguage()}, which does not support --{$option}.");
+                $this->markAsFailed();
+
+                return;
+            }
+        }
+
+        try {
+            $status = Companion::of($module)->run([(string) $this->getName(), $module->getName(), ...$options], $this->input, $this->output);
+        } catch (CompanionNotConfigured $exception) {
+            $this->components->error($exception->getMessage());
+            $status = self::FAILURE;
+        }
+
+        if ($status !== self::SUCCESS) {
+            $this->markAsFailed();
         }
     }
 

@@ -27,6 +27,8 @@ class MigrateStatusCommand extends BaseCommand
      */
     protected $description = 'Status for all module migrations';
 
+    protected bool $onlyPhp = true;
+
     /**
      * @var RepositoryInterface
      */

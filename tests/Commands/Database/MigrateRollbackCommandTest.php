@@ -50,6 +50,31 @@ class MigrateRollbackCommandTest extends BaseTestCase
         parent::tearDown();
     }
 
+    public function test_step_rolls_back_that_many_of_the_modules_migrations()
+    {
+        $this->writeMigration(base_path('modules/Blog/database/migrations'), 'blog_tags');
+        $this->writeMigration(base_path('modules/Blog/database/migrations'), 'blog_votes');
+        $this->app[Kernel::class]->call('module:migrate', ['module' => ['Blog']]);
+
+        $this->assertSame(0, $this->artisan('module:migrate-rollback', ['module' => ['Blog'], '--step' => '1']));
+        $this->assertFalse(Schema::hasTable('blog_votes'));
+        $this->assertTrue(Schema::hasTable('blog_tags'));
+
+        // The second one ran in an earlier batch.
+        $this->assertSame(0, $this->artisan('module:migrate-rollback', ['module' => ['Blog'], '--step' => '2']));
+        $this->assertFalse(Schema::hasTable('blog_tags'));
+        $this->assertFalse(Schema::hasTable('blog_posts'));
+    }
+
+    public function test_a_step_that_is_not_a_whole_number_changes_nothing()
+    {
+        foreach (['0', '-1', 'two', ''] as $step) {
+            $this->assertSame(1, $this->artisan('module:migrate-rollback', ['module' => ['Blog'], '--step' => $step]));
+        }
+
+        $this->assertTrue(Schema::hasTable('blog_posts'));
+    }
+
     public function test_it_rolls_back_the_module_migrations()
     {
         $this->mockConsoleOutput = true;

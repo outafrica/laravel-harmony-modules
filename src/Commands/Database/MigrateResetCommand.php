@@ -27,6 +27,8 @@ class MigrateResetCommand extends BaseCommand implements ConfirmableCommand
      */
     protected $description = 'Reset the modules migrations.';
 
+    protected bool $onlyPhp = true;
+
     /**
      * @param  string  $name
      */

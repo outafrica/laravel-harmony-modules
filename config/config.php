@@ -368,6 +368,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Companions
+    |--------------------------------------------------------------------------
+    |
+    | The app that runs your modules in another language, by the "language" of
+    | their module.json. "command" starts it, "path" is the folder it runs in
+    | (default: the current one) and "environment" holds its variables. It gets
+    | none of this app's own variables except PATH, HOME and TMPDIR.
+    |
+    */
+    'companions' => [
+        // 'rust' => [
+        //     'command' => [base_path('Modules/.runtime/rust/target/release/runtime')],
+        //     'path' => base_path('Modules/.runtime/rust'),
+        //     'environment' => ['APP_ENV' => env('APP_ENV'), 'DATABASE_URL' => env('COMPANION_DATABASE_URL')],
+        // ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Skip broken modules
     |--------------------------------------------------------------------------
     |
