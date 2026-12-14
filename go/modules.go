@@ -5,11 +5,13 @@ package modules
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +24,7 @@ import (
 	"go.laravel.com/console"
 	"go.laravel.com/db"
 	"go.laravel.com/str"
+	"go.laravel.com/web"
 )
 
 // Module is a module written in Go. Name is its folder's name.
@@ -32,8 +35,43 @@ type Module struct {
 
 type modules []Module
 
+// companion is the modules of an app that only answers another app.
+type companion struct{ modules }
+
 // New returns a package that adds the modules to the app.
 func New(list ...Module) laravel.Package { return modules(list) }
+
+// Companion returns the modules of a companion: an app beside the main one,
+// which passes web requests on to it. It only answers requests that carry the
+// secret in MODULES_COMPANION_SECRET, which php artisan module:serve sets, and
+// answers none without one. It believes what the main app says about the
+// visitor.
+func Companion(list ...Module) laravel.Package { return companion{list} }
+
+func (c companion) Register(app *laravel.Registrar) error {
+	secret := app.Env().String("MODULES_COMPANION_SECRET", "")
+	app.Middleware(func(m *laravel.Middleware) {
+		m.Proxies = []string{"127.0.0.1"}
+		m.Global.Prepend(onlyTheMainApp(secret))
+	})
+
+	return c.modules.Register(app)
+}
+
+// onlyTheMainApp refuses a request without the secret.
+type onlyTheMainApp string
+
+func (secret onlyTheMainApp) Handle(r *web.Request, next web.Next) *web.Response {
+	const header = "X-Module-Secret"
+	if secret == "" || subtle.ConstantTimeCompare([]byte(secret), []byte(r.Header.Get(header))) != 1 {
+		// The main app takes this status as "not my companion".
+		return web.Abort(http.StatusMisdirectedRequest)
+	}
+	// A module that shows or logs the headers must not give the secret away.
+	r.Header.Del(header)
+
+	return next(r)
+}
 
 func (m modules) Register(app *laravel.Registrar) error {
 	for _, module := range m {

@@ -21,6 +21,7 @@ use Nwidart\Modules\Contracts\ActivatorInterface;
 use Nwidart\Modules\Contracts\RepositoryInterface;
 use Nwidart\Modules\Exceptions\InvalidActivatorClass;
 use Nwidart\Modules\Facades\Module;
+use Nwidart\Modules\Support\CompanionRoutes;
 use Nwidart\Modules\Support\ListenerClassNameGuesser;
 use Nwidart\Modules\Support\Stub;
 
@@ -43,6 +44,8 @@ class LaravelModulesServiceProvider extends ModulesServiceProvider
         }
 
         $this->callAfterResolving('blade.compiler', fn (BladeCompiler $blade) => $blade->if('module', fn (string $name) => module($name)));
+
+        CompanionRoutes::register($this->app);
 
         HealthIndicators::register($this->app, ['modules' => ModulesHealthIndicator::class]);
     }

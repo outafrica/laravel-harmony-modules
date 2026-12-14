@@ -16,7 +16,7 @@ php artisan module:make Payments --lang=rust
 php artisan module:make Blog --lang=go
 ```
 
-This makes the module with a first migration (`--plain` leaves that out), and adds it to the companion: a small Laravel app in the same language that runs all its modules. The companions are in `Modules/.runtime/rust` and `Modules/.runtime/go`. Commit them with your app. `module:make` and `module:delete` keep their list of modules, and leave your other changes alone.
+This makes the module with a first page and migration (`--plain` leaves those out), and adds it to the companion: a small Laravel app in the same language that runs all its modules. The companions are in `Modules/.runtime/rust` and `Modules/.runtime/go`. Commit them with your app. `module:make` and `module:delete` keep their list of modules, and leave your other changes alone.
 
 The same commands then work for a module in any language:
 
@@ -30,11 +30,29 @@ php artisan module:migrate-rollback Payments --step=1
 
 You need [Rust](https://rustup.rs) 1.99 or [Go](https://go.dev/dl/) 1.27. The first command in a companion takes a few minutes, because it downloads and compiles the framework.
 
-**What works so far:** making and deleting a module, `module:migrate` and `module:migrate-rollback`. Other commands, such as `module:migrate-status`, stop with a message. Your PHP app doesn't pass web requests on to these modules yet.
+**What works so far:** web requests, making and deleting a module, `module:migrate` and `module:migrate-rollback`. Other commands, such as `module:migrate-status`, stop with a message.
+
+### Web requests
+
+```bash
+php artisan module:serve
+```
+
+This runs the companions until you stop it. Keep it running beside your app, and `/payments` and `/blog` show the new modules. Add `rust` or `go` to run only one. Run it again after you change a module's code.
+
+Your PHP app passes on every request to `/payments`, `/api/payments` and the addresses below them, so give all of a module's routes one of those addresses. To use another one, change `prefix` under `routes` in its `module.json`.
+
+- A disabled module's addresses give a 404. If the companion isn't running, they give a 503.
+- **Your PHP middleware doesn't run for these requests.** Check who may see a page in the module itself.
+- **Each language has its own login session.** A visitor who is logged in to your PHP app is not logged in to a Rust or Go module.
+- PHP takes file uploads apart before your app sees them, so your app puts them together again. PHP's upload limits apply, and it changes dots and spaces in field names to `_`.
+- WebSockets don't work this way.
+
+The companions only listen on the same machine, on ports 8701 and 8702. Change these with `MODULES_RUST_PORT` and `MODULES_GO_PORT`. They refuse every request without a secret that your app makes from its `APP_KEY`.
 
 ### Settings
 
-A companion gets your app's name, key, environment and default database, and `PATH`, `HOME` and `TMPDIR`. It gets nothing else from your `.env`, because Rust and Go reject some of its values. Add more under `companions` in `config/modules.php`.
+A companion gets your app's name, key, address, environment, debug setting and default database, and `PATH`, `HOME` and `TMPDIR`. It gets nothing else from your `.env`, because Rust and Go reject some of its values. Add more under `companions` in `config/modules.php`.
 
 It can't take over some database settings: a table prefix, read and write hosts, a socket, a PostgreSQL schema other than `public`, and PDO options such as a MySQL certificate. It then stops and asks you to set its `DATABASE_URL`, instead of connecting without them.
 
@@ -53,6 +71,12 @@ In `Modules/.runtime/go`, this makes `companion`:
 ```bash
 go build -mod=mod -o companion .
 ```
+
+Keep `php artisan module:serve` running with a process manager such as Supervisor, and restart it on every deployment. When one companion stops, the command stops the other and ends, so the process manager can start both again. Allow it 40 seconds to stop.
+
+Set `APP_URL` to your app's real address. In production, Rust and Go refuse requests for any other host.
+
+PHP waits while a module answers, so a slow module keeps a PHP worker busy. It gives up after 60 seconds without data. Change `timeout` under `companions` in `config/modules.php`.
 
 ### A Rust module
 
@@ -86,7 +110,7 @@ A rollback stops before it undoes anything if one of the migrations has no `down
 
 ### Tests
 
-[e2e/run.sh](e2e/run.sh) makes a new Laravel app, makes modules in all three languages, and migrates and rolls back each one.
+[e2e/run.sh](e2e/run.sh) makes a new Laravel app, makes modules in all three languages, migrates and rolls back each one, and sends real web requests to the Rust and Go modules, including attempts to get past the secret.
 
 ## What it does in PHP
 

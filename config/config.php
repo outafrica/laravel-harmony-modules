@@ -374,12 +374,16 @@ return [
     | The apps that run your modules in Rust and Go. "module:make --lang=rust"
     | makes the one in "path" and keeps its list of modules.
     |
+    | "php artisan module:serve" runs them, each on its own "port" of this
+    | machine. This app then passes every request below a module's prefix on,
+    | and waits "timeout" seconds for each part of the answer.
+    |
     | "command" starts it. By default it compiles what changed and then runs,
     | which needs Rust or Go on the server. In production, build it once and
     | set the variable to the program you built.
     |
-    | It gets this app's name, key, environment and default database, and PATH,
-    | HOME and TMPDIR. Set any other variable, or a different DATABASE_URL, in
+    | It gets this app's name, key, address, environment and default database,
+    | and PATH, HOME and TMPDIR. Set any other variable, or a different DATABASE_URL, in
     | "environment".
     |
     */
@@ -387,11 +391,16 @@ return [
         'rust' => [
             'command' => env('MODULES_RUST_COMPANION') ?: ['cargo', 'run', '--'],
             'path' => base_path('Modules/.runtime/rust'),
+            'port' => env('MODULES_RUST_PORT', 8701),
+            'timeout' => 60,
             'environment' => [],
         ],
         'go' => [
-            'command' => env('MODULES_GO_COMPANION') ?: ['go', 'run', '-mod=mod', '.'],
+            'build' => env('MODULES_GO_COMPANION') ? null : ['go', 'build', '-mod=mod', '-o', 'companion', '.'],
+            'command' => env('MODULES_GO_COMPANION') ?: './companion',
             'path' => base_path('Modules/.runtime/go'),
+            'port' => env('MODULES_GO_PORT', 8702),
+            'timeout' => 60,
             'environment' => [],
         ],
     ],

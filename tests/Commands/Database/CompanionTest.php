@@ -64,6 +64,26 @@ class CompanionTest extends BaseTestCase
         $this->assertSame($arguments, $this->recorded('arguments'));
     }
 
+    public function test_a_program_in_the_companions_folder_runs_once()
+    {
+        $folder = sys_get_temp_dir().'/companion-'.getmypid();
+        mkdir($folder);
+        file_put_contents("{$folder}/companion", "#!/bin/sh\necho run >> '{$folder}/runs'\n");
+        chmod("{$folder}/companion", 0755);
+
+        try {
+            foreach (range(1, 5) as $ignored) {
+                $this->companion('', ['command' => './companion', 'path' => $folder]);
+                $this->artisan('module:migrate', ['module' => ['Payments'], '--no-interaction' => true]);
+            }
+            usleep(300000);
+            $this->assertCount(5, file("{$folder}/runs"));
+        } finally {
+            array_map('unlink', glob("{$folder}/*"));
+            rmdir($folder);
+        }
+    }
+
     public function test_the_companions_output_and_failure_come_back()
     {
         $this->companion('echo "from the companion"; exit(3);');

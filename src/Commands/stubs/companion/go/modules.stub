@@ -8,5 +8,5 @@ import (
 )
 
 func all() laravel.Package {
-	return modules.New($MODULES$)
+	return modules.Companion($MODULES$)
 }

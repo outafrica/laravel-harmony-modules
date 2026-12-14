@@ -4,6 +4,7 @@
 // The macro names this crate by its full path, also here.
 extern crate self as laravel_harmony_modules;
 
+mod companion;
 mod migrations;
 
 use std::collections::BTreeMap;
@@ -12,6 +13,7 @@ use std::ops::ControlFlow;
 use std::path::Path;
 use std::pin::Pin;
 use std::process::Command;
+use std::sync::OnceLock;
 
 use laravel::config::{Config, Env};
 use laravel::console::{Console, clap};
@@ -45,9 +47,25 @@ pub use laravel_harmony_modules_macros::migrations;
 pub struct Modules {
     modules: Vec<(&'static str, Box<dyn Module>)>,
     prohibited: bool,
+    companion: bool,
+    /// What the main app sends with every request, read before the modules are registered.
+    secret: OnceLock<String>,
 }
 
 impl Modules {
+    /// The modules of a companion: an app beside the main one, which passes web requests on to it.
+    ///
+    /// It only answers requests that carry the secret in `MODULES_COMPANION_SECRET`, which
+    /// `php artisan module:serve` sets, and answers none without one. It believes what the main app
+    /// says about the visitor.
+    #[must_use]
+    pub fn companion() -> Self {
+        Self {
+            companion: true,
+            ..Self::default()
+        }
+    }
+
     /// Makes `module:migrate-rollback` refuse to run, even with `--force`, as PHP's
     /// `Module::prohibitDestructiveCommands()` does. Laravel Rust's own `migrate:fresh` still runs.
     #[must_use]
@@ -93,6 +111,9 @@ struct ModuleMigrations {
 
 impl ServiceProvider for Modules {
     fn config(&self, config: &mut Config, env: &Env) {
+        if let Some(secret) = env.get::<String>("MODULES_COMPANION_SECRET") {
+            self.secret.get_or_init(|| secret);
+        }
         for (_, module) in &self.modules {
             module.config(config, env);
         }
@@ -107,6 +128,9 @@ impl ServiceProvider for Modules {
             modules,
             prohibited: self.prohibited,
         });
+        if self.companion {
+            companion::protect(app.middleware(), self.secret.get().cloned());
+        }
         app.commands().add::<Migrate>();
         app.commands().add::<Rollback>();
     }

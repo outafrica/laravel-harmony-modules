@@ -52,6 +52,21 @@ sed -i.bak "s|^	app.Migrations($|&\\
 quietly php artisan db:wipe --force
 php "$e2e/check.php" "$PWD"
 
+# Web requests. Deleting modules above took Payments and Blog away.
+quietly php artisan module:make Payments --lang=rust --no-interaction
+quietly php artisan module:make Blog --lang=go --no-interaction
+export MAIN_PORT=8790 MODULES_RUST_PORT=8791 MODULES_GO_PORT=8792 APP_URL=http://127.0.0.1:8790 SESSION_DRIVER=file CACHE_STORE=file
+sed -i.bak "s|'timeout' => 60|'timeout' => 3|" config/modules.php
+echo "Route::post('/form', fn () => 'form accepted');" >> routes/web.php
+cp Modules/Payments/src/lib.rs "$work/lib.rs" && cp Modules/Blog/module.go "$work/module.go"
+cat "$e2e/upload.rs" >> Modules/Payments/src/lib.rs
+sed -i.bak 's|^        app.routing().web|        app.routing().api(\|route\| { route.post("/payments/upload", upload); });\n&|' Modules/Payments/src/lib.rs
+cp "$e2e/upload.go" Modules/Blog/
+sed -i.bak 's|^	app.Web(|	uploads(app)\n&|' Modules/Blog/module.go
+python3 "$e2e/forward.py"
+rm Modules/Blog/upload.go
+cp "$work/lib.rs" Modules/Payments/src/lib.rs && cp "$work/module.go" Modules/Blog/module.go
+
 # The generated code passes both languages' own checks.
 (cd Modules/.runtime/rust && cargo fmt --all --check && cargo clippy -q -- -D warnings)
 (cd Modules/.runtime/go && go vet . modules/...)

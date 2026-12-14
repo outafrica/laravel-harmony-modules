@@ -69,7 +69,7 @@ class CompanionGenerator
             'rust' => [
                 'Cargo.toml' => 'rust/cargo',
                 'build.rs' => 'rust/build',
-                'src/lib.rs' => 'rust/lib',
+                'src/lib.rs' => $plain ? 'rust/lib-plain' : 'rust/lib',
                 ...($plain ? [] : ["database/migrations/{$migration}.rs" => 'rust/migration']),
             ],
             default => [

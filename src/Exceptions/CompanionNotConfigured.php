@@ -4,9 +4,14 @@ namespace Nwidart\Modules\Exceptions;
 
 class CompanionNotConfigured extends \RuntimeException
 {
-    public static function for(string $module, string $language): self
+    public static function for(string $language): self
     {
-        return new self("Module [{$module}] is written in {$language}. Set the command that runs it in the config key [modules.companions.{$language}].");
+        return new self("There is no companion for modules in {$language}. Set the command that runs it in the config key [modules.companions.{$language}].");
+    }
+
+    public static function prefix(string $module, string $problem): self
+    {
+        return new self("The routes.prefix of module [{$module}] {$problem}. Change it in the module.json of the module.");
     }
 
     public static function folder(string $path, string $language): self

@@ -1486,6 +1486,7 @@ dependencies = [
  "laravel-harmony-modules-macros",
  "laravel-rust",
  "serde_json",
+ "subtle",
  "tokio",
 ]
 

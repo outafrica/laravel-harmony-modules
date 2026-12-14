@@ -10,5 +10,12 @@ pub struct $NAME$ServiceProvider;
 impl ServiceProvider for $NAME$ServiceProvider {
     fn register(&self, app: &mut Registrar) {
         migrations().register(app);
+        app.routing().web(|route| {
+            route.get("/$LOWER$", index);
+        });
     }
+}
+
+pub async fn index() -> &'static str {
+    "$NAME$ works."
 }

@@ -227,6 +227,25 @@ class ModuleMakeLanguageTest extends BaseTestCase
         $this->assertDirectoryDoesNotExist(base_path('modules/Payments'));
     }
 
+    public function test_it_refuses_a_name_whose_address_belongs_to_every_api()
+    {
+        $this->assertNotSame(0, $this->make('Api', 'rust'));
+        $this->assertStringContainsString('/api', $this->printed());
+        $this->assertDirectoryDoesNotExist(base_path('modules/Api'));
+    }
+
+    public function test_a_new_module_answers_at_its_address_unless_it_is_plain()
+    {
+        foreach (['rust' => ['Payments', 'src/lib.rs'], 'go' => ['Blog', 'module.go']] as $language => [$name, $file]) {
+            $this->make($name, $language);
+            $this->assertStringContainsString('"/'.strtolower($name).'"', $this->read("{$name}/{$file}"));
+            $this->make("{$name}Plain", $language, ['--plain' => true]);
+            $this->assertStringNotContainsString('route', $this->read("{$name}Plain/{$file}"));
+        }
+        $this->assertStringContainsString('Modules::companion()', $this->read('.runtime/rust/src/modules.rs'));
+        $this->assertStringContainsString('modules.Companion(', $this->read('.runtime/go/modules.go'));
+    }
+
     public function test_the_language_defaults_to_php()
     {
         $this->assertSame(0, $this->make('Shop', 'PHP'));

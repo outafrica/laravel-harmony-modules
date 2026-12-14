@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Nwidart\Modules\Contracts\ActivatorInterface;
 use Nwidart\Modules\Generators\CompanionGenerator;
 use Nwidart\Modules\Generators\ModuleGenerator;
+use Nwidart\Modules\Support\CompanionRoutes;
 use Nwidart\Modules\Support\GeneratorRun;
 use Nwidart\Modules\Traits\InteractsWithModuleRepository;
 use Nwidart\Modules\Traits\PlansGeneratorRun;
@@ -67,6 +68,13 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
             // ModuleGenerator::getName() studly-cases the name; it becomes the folder and the namespace.
             if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', Str::studly($name)) !== 1) {
                 $this->reportError("The module name [{$name}] is not valid. Use letters, digits, \"-\", \"_\" or spaces, starting with a letter.");
+                $success = false;
+
+                continue;
+            }
+
+            if ($language !== 'php' && ! CompanionRoutes::isValid(Str::lower(Str::studly($name)))) {
+                $this->reportError("A module in {$language} can't be called [{$name}], because the app passes on all requests below its name, and /api is the address of every API.");
                 $success = false;
 
                 continue;

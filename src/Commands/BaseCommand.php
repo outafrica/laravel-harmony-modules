@@ -212,7 +212,7 @@ abstract class BaseCommand extends Command implements PromptsForMissingInput
         }
 
         try {
-            $status = Companion::of($module)->run([(string) $this->getName(), $module->getName(), ...$options], $this->input, $this->output);
+            $status = Companion::for($module->getLanguage())->run([(string) $this->getName(), $module->getName(), ...$options], $this->input, $this->output);
         } catch (CompanionNotConfigured $exception) {
             $this->components->error($exception->getMessage());
             $status = self::FAILURE;

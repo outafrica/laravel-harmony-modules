@@ -15,6 +15,7 @@ laravel-harmony-modules-macros = { version = "0.1.0", path = "macros" }
 # Our migrations! macro uses hidden names of this release, so allow a newer one only after its tests pass.
 laravel-rust = { version = "0.3.0", default-features = false, features = ["database"] }
 serde_json = "1"
+subtle = "2"
 
 [dev-dependencies]
 laravel-rust = { version = "0.3.0", default-features = false, features = ["database-sqlite"] }
