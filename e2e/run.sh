@@ -1,6 +1,6 @@
 #!/bin/bash
-# Makes a new Laravel app with this package, gives it modules in PHP, Rust and Go, and checks that
-# migrating and rolling back one module leaves the others alone.
+# Makes a new Laravel app with this package, makes modules in PHP, Rust and Go with module:make, and
+# checks that migrating and rolling back one module leaves the others alone.
 # Uses SQLite, or the database in DB_CONNECTION, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME and
 # DB_PASSWORD. Every table in it is deleted.
 set -e
@@ -9,14 +9,15 @@ e2e=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/modules-e2e.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
-(cd "$e2e/rust" && cargo build -q)
-(cd "$e2e/go" && go build -o "$work/go-companion" .)
+# The package as Composer gets it, with the changes that are staged.
+mkdir "$work/package"
+git -C "$e2e/.." archive "$(git -C "$e2e/.." write-tree)" | tar -x -C "$work/package"
 
-composer create-project -q --no-interaction --no-scripts laravel/laravel "$work/app" "^13.0"
-cd "$work/app"
+composer create-project -q --no-interaction --no-scripts laravel/laravel "$work/my app" "^13.0"
+cd "$work/my app"
 # Shows what a command printed only when it fails.
 quietly() { "$@" > "$work/output" 2>&1 || { cat "$work/output"; exit 1; }; }
-composer config repositories.local "{\"type\": \"path\", \"url\": \"$(dirname "$e2e")\", \"options\": {\"symlink\": true}}"
+composer config repositories.local "{\"type\": \"path\", \"url\": \"$work/package\", \"options\": {\"symlink\": false}}"
 composer config allow-plugins.wikimedia/composer-merge-plugin true
 composer config --json extra.merge-plugin.include '["Modules/*/composer.json"]'
 composer require -q --no-interaction --no-scripts "outafrica/laravel-harmony-modules:@dev"
@@ -24,23 +25,47 @@ cp .env.example .env && php artisan key:generate -q
 touch database/database.sqlite
 
 export DB_CONNECTION=${DB_CONNECTION:-sqlite}
-case $DB_CONNECTION in
-    sqlite) export DB_DATABASE=$work/app/database/database.sqlite; url="sqlite://$DB_DATABASE" ;;
-    mysql) url="mysql://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_DATABASE" ;;
-    pgsql) url="postgres://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_DATABASE?sslmode=disable" ;;
-esac
-export COMPANION_DATABASE_URL=$url E2E_RUST="${CARGO_TARGET_DIR:-$e2e/rust/target}/debug/companion" E2E_GO="$work/go-companion"
+[ "$DB_CONNECTION" != sqlite ] || export DB_DATABASE="$PWD/database/database.sqlite"
 quietly php artisan vendor:publish --tag=config --provider='Nwidart\Modules\LaravelModulesServiceProvider'
-cp "$e2e/companions.php" companions.php
-sed -i.bak "s|'companions' => \[|'companions' => require(base_path('companions.php')),\n    'unused' => [|" config/modules.php
+# A companion gets none of these variables by itself. They let several runs share one build.
+sed -i.bak "s|'environment' => \[\]|'environment' => ['CARGO_TARGET_DIR' => env('CARGO_TARGET_DIR'), 'CARGO_PROFILE_DEV_DEBUG' => 'false']|" config/modules.php
 
 quietly php artisan module:make Shop --no-interaction
-rm -f Modules/Shop/database/migrations/*
-for name in Payments Refunds Blog Comments; do
-    mkdir "Modules/$name" && cp "$e2e/Modules/$name/module.json" "Modules/$name/"
-    quietly php artisan module:enable "$name"
-done
-cp "$e2e/Modules/Shop/"*.php Modules/Shop/database/migrations/
+quietly php artisan module:make Payments Refunds --lang=rust --no-interaction
+quietly php artisan module:make Blog Comments --lang=go --no-interaction
+# Without migrations, and with a name that Go reserves. They only have to build.
+quietly php artisan module:make Reports --lang=rust --plain --no-interaction
+quietly php artisan module:make Type --lang=go --plain --no-interaction
+mkdir -p Modules/Shop/database/migrations
+cp "$e2e/shop/"*.php Modules/Shop/database/migrations/
+# The second migrations of Refunds and Comments, for --step.
+cp "$e2e/"*_create_refund_notes_table.rs Modules/Refunds/database/migrations/
+sed -i.bak "s|^	app.Migrations($|&\\
+		db.Migration{\\
+			Name: \"2099_01_01_000001_create_comment_votes_table\",\\
+			Run: func(ctx context.Context) error {\\
+				return schema.Create(ctx, \"comment_votes\", func(table *schema.Blueprint) { table.ID() })\\
+			},\\
+			Down: func(ctx context.Context) error { return schema.Drop(ctx, \"comment_votes\") },\\
+		},|" Modules/Comments/module.go
 
 quietly php artisan db:wipe --force
 php "$e2e/check.php" "$PWD"
+
+# The generated code passes both languages' own checks.
+(cd Modules/.runtime/rust && cargo fmt --all --check && cargo clippy -q -- -D warnings)
+(cd Modules/.runtime/go && go vet . modules/...)
+test -z "$(gofmt -l Modules/*/*.go Modules/.runtime/go)" || { gofmt -d Modules; exit 1; }
+echo "generated code is clean"
+
+# As in production: programs that are already built, and no compiler to be found.
+(cd Modules/.runtime/rust && cargo build -q)
+(cd Modules/.runtime/go && go build -mod=mod -o companion .)
+export MODULES_RUST_COMPANION="${CARGO_TARGET_DIR:-$PWD/Modules/.runtime/rust/target}/debug/companion"
+export MODULES_GO_COMPANION="$PWD/Modules/.runtime/go/companion"
+php=$(command -v php)
+for name in Refunds Comments; do
+    quietly env PATH=/usr/bin:/bin "$php" artisan module:migrate "$name" --force
+    grep -q 'migrations ran' "$work/output" || { cat "$work/output"; exit 1; }
+done
+echo "programs that are already built work"

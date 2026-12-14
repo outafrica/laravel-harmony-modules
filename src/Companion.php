@@ -3,6 +3,7 @@
 namespace Nwidart\Modules;
 
 use Nwidart\Modules\Exceptions\CompanionNotConfigured;
+use Nwidart\Modules\Support\DatabaseUrl;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
@@ -14,7 +15,7 @@ class Companion
 {
     /**
      * The only variables a companion takes over from this app. Rust and Go reject values that a PHP
-     * app may have, such as LOG_CHANNEL=stack, so everything else comes from the config.
+     * app may have, such as LOG_CHANNEL=stack, so everything else comes from of().
      */
     private const KEEP = ['PATH', 'HOME', 'TMPDIR'];
 
@@ -36,7 +37,23 @@ class Companion
             throw CompanionNotConfigured::for($module->getName(), $language);
         }
 
-        return new self(array_values((array) $config['command']), $config['path'] ?? null, $config['environment'] ?? []);
+        $path = $config['path'] ?? null;
+
+        if ($path !== null && ! is_dir($path)) {
+            throw CompanionNotConfigured::folder($path, $language);
+        }
+
+        $environment = ($config['environment'] ?? []) + [
+            'APP_ENV' => app()->environment(),
+            'APP_KEY' => config('app.key'),
+            'APP_NAME' => config('app.name'),
+        ];
+
+        if (! array_key_exists('DATABASE_URL', $environment)) {
+            $environment['DATABASE_URL'] = DatabaseUrl::from(config('database.connections.'.config('database.default')) ?? [], $language);
+        }
+
+        return new self(array_values((array) $config['command']), $path, $environment);
     }
 
     /**

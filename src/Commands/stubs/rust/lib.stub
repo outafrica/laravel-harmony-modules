@@ -1,13 +1,13 @@
-//! A module written in Rust for the tests. It only has migrations.
+//! The $NAME$ module.
 
 use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
 
 laravel_harmony_modules::migrations!(fn migrations = "database/migrations");
 
-pub struct RefundsServiceProvider;
+pub struct $NAME$ServiceProvider;
 
-impl ServiceProvider for RefundsServiceProvider {
+impl ServiceProvider for $NAME$ServiceProvider {
     fn register(&self, app: &mut Registrar) {
         migrations().register(app);
     }

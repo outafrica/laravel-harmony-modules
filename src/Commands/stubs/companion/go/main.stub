@@ -1,0 +1,18 @@
+// The companion runs the modules written in Go. Change this file as you
+// like: module:make only creates it.
+package main
+
+import (
+	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/postgres"
+	"go.laravel.com/db/sqlite"
+)
+
+func main() {
+	laravel.Run(laravel.Options{
+		Packages: []laravel.Package{all()},
+		Drivers:  []db.Driver{sqlite.Driver, mysql.Driver, postgres.Driver},
+	})
+}

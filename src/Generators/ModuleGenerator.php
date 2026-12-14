@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Nwidart\Modules\Constants\ModuleEvent;
 use Nwidart\Modules\Contracts\ActivatorInterface;
 use Nwidart\Modules\Contracts\RepositoryInterface;
+use Nwidart\Modules\Exceptions\CompanionNotConfigured;
 use Nwidart\Modules\Exceptions\ModuleNotFoundException;
 use Nwidart\Modules\FileRepository;
 use Nwidart\Modules\Support\Config\GenerateConfigReader;
@@ -141,6 +142,11 @@ class ModuleGenerator extends Generator
     protected string $type = 'web';
 
     /**
+     * The language to write the module in.
+     */
+    protected string $language = 'php';
+
+    /**
      * Whether to generate an Inertia module.
      */
     protected bool $inertia = false;
@@ -228,6 +234,16 @@ class ModuleGenerator extends Generator
     public function getName(): string
     {
         return Str::studly($this->name);
+    }
+
+    /**
+     * Set the language to write the module in.
+     */
+    public function setLanguage(string $language): self
+    {
+        $this->language = $language;
+
+        return $this;
     }
 
     /**
@@ -385,8 +401,9 @@ class ModuleGenerator extends Generator
     public function generate(): int
     {
         $name = $this->getName();
+        $companion = $this->language === 'php' ? null : new CompanionGenerator($this->language, $this->filesystem);
 
-        if (! $this->validateGeneratorPaths()) {
+        if ($companion === null && ! $this->validateGeneratorPaths()) {
             return E_ERROR;
         }
 
@@ -402,7 +419,15 @@ class ModuleGenerator extends Generator
 
         // Render every stub up front: a stub that renders invalid JSON stops here,
         // before the existing module is deleted or anything is written.
-        if (! $this->renderStubs($exists)) {
+        if ($companion === null && ! $this->renderStubs($exists)) {
+            return E_ERROR;
+        }
+
+        try {
+            $companion?->check();
+        } catch (CompanionNotConfigured $exception) {
+            $this->reportError($exception->getMessage());
+
             return E_ERROR;
         }
 
@@ -439,19 +464,13 @@ class ModuleGenerator extends Generator
 
         $this->component->info("Creating module: [$name]");
 
-        $this->generateFolders();
-
-        $this->generateModuleJsonFile();
-
-        if ($this->type !== 'plain') {
-            $this->generateFiles();
+        if ($companion !== null) {
+            $path = rtrim($this->module->getModulePath($name), '/');
+            $this->component->task("Generating {$this->language} files in {$path}", fn () => $companion->module($name, $path, $this->type === 'plain'));
+            $this->component->task("Adding the module to the {$this->language} companion", fn () => $companion->companion([$name => $path] + $companion->modules($this->module)));
             $this->module->resetModules();
-            $this->generateResources();
-        }
-
-        if ($this->type === 'plain') {
-            $this->cleanModuleJsonFile();
-            $this->module->resetModules();
+        } else {
+            $this->generatePhpModule();
         }
 
         if ($dryRun) {
@@ -467,6 +486,27 @@ class ModuleGenerator extends Generator
         $this->fireEvent(ModuleEvent::CREATED);
 
         return 0;
+    }
+
+    /**
+     * Write the files of a module in PHP.
+     */
+    private function generatePhpModule(): void
+    {
+        $this->generateFolders();
+
+        $this->generateModuleJsonFile();
+
+        if ($this->type !== 'plain') {
+            $this->generateFiles();
+            $this->module->resetModules();
+            $this->generateResources();
+        }
+
+        if ($this->type === 'plain') {
+            $this->cleanModuleJsonFile();
+            $this->module->resetModules();
+        }
     }
 
     /**

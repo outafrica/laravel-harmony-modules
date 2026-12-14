@@ -1,0 +1,5 @@
+//! Made by module:make and module:delete, which replace your changes to it.
+
+pub fn all() -> laravel_harmony_modules::Modules {
+    laravel_harmony_modules::Modules::default()$MODULES$
+}

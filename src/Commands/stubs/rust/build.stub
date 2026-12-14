@@ -1,3 +1,4 @@
 fn main() {
+    // Cargo doesn't see a new migration by itself.
     println!("cargo::rerun-if-changed=database/migrations");
 }

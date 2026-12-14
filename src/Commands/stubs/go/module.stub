@@ -1,0 +1,33 @@
+// Package $GO_PACKAGE$ is the $NAME$ module.
+package $GO_PACKAGE$
+
+import (
+	"context"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/schema"
+)
+
+type Module struct{}
+
+// New returns the module for the companion.
+func New() Module { return Module{} }
+
+func (Module) Register(app *laravel.Registrar) error {
+	app.Migrations(
+		db.Migration{
+			Name: "$MIGRATION$",
+			Run: func(ctx context.Context) error {
+				return schema.Create(ctx, "$TABLE$", func(table *schema.Blueprint) {
+					table.ID()
+					table.Timestamps()
+				})
+			},
+			// Down undoes Run, for php artisan module:migrate-rollback $NAME$.
+			Down: func(ctx context.Context) error { return schema.Drop(ctx, "$TABLE$") },
+		},
+	)
+
+	return nil
+}

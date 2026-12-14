@@ -8,10 +8,7 @@ publish = false
 [workspace]
 
 [dependencies]
-laravel-harmony-modules = { path = "../../rust" }
+laravel-harmony-modules = { path = "$PACKAGE$" }
 laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite", "database-mysql", "database-postgres"] }
-module-payments = { path = "../Modules/Payments" }
-module-refunds = { path = "../Modules/Refunds" }
-
-[profile.dev]
-debug = false
+# Your modules. module:make and module:delete keep the lines up to the end mark.
+# End of your modules.

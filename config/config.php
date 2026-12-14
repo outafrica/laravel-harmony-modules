@@ -371,18 +371,29 @@ return [
     | Companions
     |--------------------------------------------------------------------------
     |
-    | The app that runs your modules in another language, by the "language" of
-    | their module.json. "command" starts it, "path" is the folder it runs in
-    | (default: the current one) and "environment" holds its variables. It gets
-    | none of this app's own variables except PATH, HOME and TMPDIR.
+    | The apps that run your modules in Rust and Go. "module:make --lang=rust"
+    | makes the one in "path" and keeps its list of modules.
+    |
+    | "command" starts it. By default it compiles what changed and then runs,
+    | which needs Rust or Go on the server. In production, build it once and
+    | set the variable to the program you built.
+    |
+    | It gets this app's name, key, environment and default database, and PATH,
+    | HOME and TMPDIR. Set any other variable, or a different DATABASE_URL, in
+    | "environment".
     |
     */
     'companions' => [
-        // 'rust' => [
-        //     'command' => [base_path('Modules/.runtime/rust/target/release/runtime')],
-        //     'path' => base_path('Modules/.runtime/rust'),
-        //     'environment' => ['APP_ENV' => env('APP_ENV'), 'DATABASE_URL' => env('COMPANION_DATABASE_URL')],
-        // ],
+        'rust' => [
+            'command' => env('MODULES_RUST_COMPANION') ?: ['cargo', 'run', '--'],
+            'path' => base_path('Modules/.runtime/rust'),
+            'environment' => [],
+        ],
+        'go' => [
+            'command' => env('MODULES_GO_COMPANION') ?: ['go', 'run', '-mod=mod', '.'],
+            'path' => base_path('Modules/.runtime/go'),
+            'environment' => [],
+        ],
     ],
 
     /*

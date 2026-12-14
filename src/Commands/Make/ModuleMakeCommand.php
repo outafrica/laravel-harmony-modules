@@ -9,6 +9,7 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 use Nwidart\Modules\Contracts\ActivatorInterface;
+use Nwidart\Modules\Generators\CompanionGenerator;
 use Nwidart\Modules\Generators\ModuleGenerator;
 use Nwidart\Modules\Support\GeneratorRun;
 use Nwidart\Modules\Traits\InteractsWithModuleRepository;
@@ -50,6 +51,14 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
      */
     public function handle(): int
     {
+        $language = strtolower((string) $this->option('lang'));
+
+        if (($error = $this->validateLanguage($language)) !== null) {
+            $this->reportError($error);
+
+            return E_ERROR;
+        }
+
         $names = $this->argument('name');
         $success = true;
         $generated = false;
@@ -72,6 +81,7 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
                 ->setComponent($this->components)
                 ->setForce($this->option('force'))
                 ->setType($this->getModuleType())
+                ->setLanguage($language)
                 ->setInertia((bool) $this->option('inertia'))
                 ->setActive(! $this->option('disabled'))
                 ->setVendor($this->option('author-vendor'))
@@ -92,6 +102,12 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
 
         // A dry run created nothing to discover.
         if (GeneratorRun::current()?->isDryRun()) {
+            return $success ? 0 : E_ERROR;
+        }
+
+        if ($language !== 'php') {
+            $this->components->info('Next: [php artisan module:migrate '.Str::studly($names[0]).']. The first run takes a few minutes, because it downloads and compiles the framework.');
+
             return $success ? 0 : E_ERROR;
         }
 
@@ -148,6 +164,7 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
     protected function getOptions()
     {
         return [
+            ['lang', null, InputOption::VALUE_REQUIRED, 'The language of the module: php, rust or go.', 'php'],
             ['plain', 'p', InputOption::VALUE_NONE, 'Generate a plain module (without some resources).'],
             ['api', null, InputOption::VALUE_NONE, 'Generate an api module.'],
             ['web', null, InputOption::VALUE_NONE, 'Generate a web module (default).'],
@@ -158,6 +175,28 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
             ['author-email', null, InputOption::VALUE_OPTIONAL, 'Author email.'],
             ['author-vendor', null, InputOption::VALUE_OPTIONAL, 'Author vendor.'],
         ];
+    }
+
+    /**
+     * Check the language, and refuse the options that only mean something for a module in PHP.
+     */
+    private function validateLanguage(string $language): ?string
+    {
+        if ($language === 'php') {
+            return null;
+        }
+
+        if (! in_array($language, CompanionGenerator::LANGUAGES, true)) {
+            return "The language [{$language}] is not supported. Use php, rust or go.";
+        }
+
+        foreach (['api', 'web', 'inertia', 'author-name', 'author-email', 'author-vendor'] as $option) {
+            if ($this->option($option)) {
+                return "--{$option} is only for modules in PHP.";
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -11,6 +11,8 @@ use Illuminate\Support\Traits\Macroable;
 use Laravel\Lumen\Application;
 use Nwidart\Modules\Constants\ModuleEvent;
 use Nwidart\Modules\Contracts\ActivatorInterface;
+use Nwidart\Modules\Contracts\RepositoryInterface;
+use Nwidart\Modules\Generators\CompanionGenerator;
 
 abstract class Module
 {
@@ -420,11 +422,17 @@ abstract class Module
      */
     public function delete(): bool
     {
+        $companion = $this->isPhp() ? null : new CompanionGenerator($this->getLanguage(), $this->json()->getFilesystem());
+        $companion?->check();
+
         $this->fireEvent(ModuleEvent::DELETING);
 
         $this->activator->delete($this);
 
         $result = $this->json()->getFilesystem()->deleteDirectory($this->getPath());
+
+        // The companion would not build with a module that is gone.
+        $companion?->remove($this->getName(), $this->app->make(RepositoryInterface::class));
 
         $this->fireEvent(ModuleEvent::DELETED);
 

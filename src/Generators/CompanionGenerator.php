@@ -1,0 +1,275 @@
+<?php
+
+namespace Nwidart\Modules\Generators;
+
+use Composer\InstalledVersions;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Str;
+use Nwidart\Modules\Contracts\RepositoryInterface;
+use Nwidart\Modules\Exceptions\CompanionNotConfigured;
+use Nwidart\Modules\Module;
+use Nwidart\Modules\Support\GeneratorRun;
+use Nwidart\Modules\Support\Stub;
+
+/**
+ * Writes modules in Rust or Go, and the companion app that runs them.
+ */
+class CompanionGenerator
+{
+    public const LANGUAGES = ['rust', 'go'];
+
+    /** Our version of Laravel Go, whose migrations have a Down. */
+    private const GO_FRAMEWORK = 'github.com/outafrica/go-framework v0.0.0-20261213160710-2be65b5b948f';
+
+    private const LIST_START = '# Your modules. module:make and module:delete keep the lines up to the end mark.';
+
+    private const LIST_END = '# End of your modules.';
+
+    /** Names that Go does not allow as a package, or that the generated files already use. */
+    private const GO_RESERVED = [
+        'break', 'case', 'chan', 'const', 'continue', 'default', 'defer', 'else', 'fallthrough', 'for', 'func', 'go',
+        'goto', 'if', 'import', 'interface', 'map', 'package', 'range', 'return', 'select', 'struct', 'switch', 'type', 'var',
+        'init', 'internal', 'main', 'testdata', 'vendor',
+        'all', 'context', 'db', 'error', 'laravel', 'modules', 'nil', 'schema', 'string',
+    ];
+
+    public function __construct(private string $language, private Filesystem $files) {}
+
+    /**
+     * Stop when the companion's list of modules cannot be changed, before anything else is.
+     */
+    public function check(): void
+    {
+        $path = $this->path('Cargo.toml');
+
+        if ($this->language === 'rust' && $path !== null && $this->files->exists($path) && $this->list($this->files->get($path)) === null) {
+            throw CompanionNotConfigured::list($path, self::LIST_START, self::LIST_END);
+        }
+    }
+
+    /**
+     * Write the files of a new module.
+     */
+    public function module(string $name, string $path, bool $plain): void
+    {
+        $table = Str::snake(Str::singular($name)).'_items';
+        $migration = date('Y_m_d_His')."_create_{$table}_table";
+        $replaces = [
+            'name' => $name,
+            'lower' => strtolower($name),
+            'language' => $this->language,
+            'table' => $table,
+            'migration' => $migration,
+            'package' => $this->relative($path, $this->package()),
+            'go_package' => $this->goPackage($name),
+            'go_framework' => self::GO_FRAMEWORK,
+        ];
+
+        $files = ['module.json' => 'language-json'] + match ($this->language) {
+            'rust' => [
+                'Cargo.toml' => 'rust/cargo',
+                'build.rs' => 'rust/build',
+                'src/lib.rs' => 'rust/lib',
+                ...($plain ? [] : ["database/migrations/{$migration}.rs" => 'rust/migration']),
+            ],
+            default => [
+                'go.mod' => 'go/mod',
+                'module.go' => $plain ? 'go/module-plain' : 'go/module',
+            ],
+        };
+
+        foreach ($files as $file => $stub) {
+            $this->write("{$path}/{$file}", (string) new Stub("/{$stub}.stub", $replaces));
+        }
+
+        if ($this->language === 'rust' && $plain) {
+            $this->write("{$path}/database/migrations/.gitkeep", '');
+        }
+    }
+
+    /**
+     * The folders of the modules in this language, by name.
+     *
+     * @return array<string, string>
+     */
+    public function modules(RepositoryInterface $repository): array
+    {
+        return array_map(
+            fn (Module $module) => $module->getPath(),
+            collect($repository->all())
+                ->filter(fn (Module $module) => $module->getLanguage() === $this->language)
+                ->keyBy(fn (Module $module) => $module->getName())
+                ->all(),
+        );
+    }
+
+    /**
+     * Make the companion run these modules, and create it if it is not there yet.
+     *
+     * @param  array<string, string>  $modules  The folders, by module name.
+     */
+    public function companion(array $modules): void
+    {
+        $folder = $this->path();
+
+        if ($folder === null) {
+            return;
+        }
+
+        ksort($modules);
+        $replaces = ['package' => $this->relative($folder, $this->package()), 'go_framework' => self::GO_FRAMEWORK];
+
+        [$manifest, $main] = $this->language === 'rust' ? ['Cargo.toml', 'src/main.rs'] : ['go.mod', 'main.go'];
+
+        foreach (['.gitignore' => 'gitignore', $main => 'main'] as $file => $stub) {
+            if (! $this->files->exists("{$folder}/{$file}")) {
+                $this->write("{$folder}/{$file}", (string) new Stub("/companion/{$this->language}/{$stub}.stub", $replaces));
+            }
+        }
+
+        $content = $this->files->exists("{$folder}/{$manifest}")
+            ? $this->files->get("{$folder}/{$manifest}")
+            : (string) new Stub('/companion/'.$this->language.($this->language === 'rust' ? '/cargo.stub' : '/mod.stub'), $replaces);
+
+        if ($this->language === 'rust') {
+            $this->write("{$folder}/{$manifest}", $this->cargo($content, $folder, $modules));
+            $this->write("{$folder}/src/modules.rs", (string) new Stub('/companion/rust/modules.stub', [
+                'modules' => $this->lines($modules, fn (string $name) => "\n        .with(\"{$name}\", module_".strtolower($name)."::{$name}ServiceProvider)"),
+            ]));
+
+            return;
+        }
+
+        $this->write("{$folder}/{$manifest}", $this->goMod($content, $folder, $modules));
+        $this->write("{$folder}/modules.go", (string) new Stub('/companion/go/modules.stub', [
+            'imports' => $this->lines($modules, fn (string $name) => "\n\t\"modules/{$this->goPackage($name)}\""),
+            'modules' => $modules === [] ? '' : $this->lines($modules, fn (string $name) => "\n\t\tmodules.Module{Name: \"{$name}\", Package: {$this->goPackage($name)}.New()},")."\n\t",
+        ]));
+    }
+
+    /**
+     * Take a deleted module out of the companion, if there is one.
+     */
+    public function remove(string $name, RepositoryInterface $repository): void
+    {
+        $manifest = $this->path($this->language === 'rust' ? 'Cargo.toml' : 'go.mod');
+
+        if ($manifest !== null && $this->files->exists($manifest)) {
+            $this->companion(array_diff_key($this->modules($repository), [$name => true]));
+        }
+    }
+
+    /**
+     * Put the modules in Cargo.toml, between the two marks.
+     *
+     * @param  array<string, string>  $modules
+     */
+    private function cargo(string $content, string $folder, array $modules): string
+    {
+        $list = $this->list($content) ?? throw CompanionNotConfigured::list("{$folder}/Cargo.toml", self::LIST_START, self::LIST_END);
+        $lines = $this->lines($modules, fn (string $name, string $path) => 'module-'.strtolower($name)." = { path = \"{$this->relative($folder, $path)}\" }\n");
+
+        return substr_replace($content, $lines, ...$list);
+    }
+
+    /**
+     * Where the modules are in Cargo.toml: the offset and length of what is between the marks.
+     *
+     * @return array{int, int}|null
+     */
+    private function list(string $content): ?array
+    {
+        $start = strpos($content, self::LIST_START."\n");
+
+        if ($start === false) {
+            return null;
+        }
+
+        $start += strlen(self::LIST_START) + 1;
+        $end = strpos($content, self::LIST_END, $start);
+
+        return $end === false ? null : [$start, $end - $start];
+    }
+
+    /**
+     * Put the modules in go.mod. Go moves the lines around, so ours are known by their path, modules/<name>.
+     *
+     * @param  array<string, string>  $modules
+     */
+    private function goMod(string $content, string $folder, array $modules): string
+    {
+        $content = rtrim((string) preg_replace('/^\s*(?:require\s+|replace\s+)?modules\/\w+ (?:v0\.0\.0|=>).*\n?/m', '', $content))."\n";
+
+        return $content.$this->lines($modules, fn (string $name, string $path) => "\nrequire modules/{$this->goPackage($name)} v0.0.0\n"
+            ."\nreplace modules/{$this->goPackage($name)} => {$this->relative($folder, $path)}\n");
+    }
+
+    private function goPackage(string $name): string
+    {
+        $package = strtolower($name);
+
+        return in_array($package, self::GO_RESERVED, true) ? "{$package}module" : $package;
+    }
+
+    /**
+     * @param  array<string, string>  $modules
+     * @param  callable(string, string): string  $line
+     */
+    private function lines(array $modules, callable $line): string
+    {
+        return implode('', array_map($line, array_keys($modules), $modules));
+    }
+
+    /**
+     * The companion's folder or a file in it, or null when the config has no folder.
+     */
+    private function path(?string $file = null): ?string
+    {
+        $path = config("modules.companions.{$this->language}.path");
+
+        return is_string($path) && $path !== '' ? rtrim($path, '/').($file === null ? '' : "/{$file}") : null;
+    }
+
+    /**
+     * The folder of this package's library for the language.
+     */
+    private function package(): string
+    {
+        $name = 'outafrica/laravel-harmony-modules';
+        $path = InstalledVersions::isInstalled($name) ? InstalledVersions::getInstallPath($name) : null;
+
+        return ($path ?? dirname(__DIR__, 2)).'/'.$this->language;
+    }
+
+    /**
+     * The path from one folder to another, so that the app can move as a whole.
+     */
+    private function relative(string $from, string $to): string
+    {
+        $from = explode('/', trim(GeneratorRun::normalizePath($from), '/'));
+        $to = explode('/', trim(GeneratorRun::normalizePath($to), '/'));
+
+        while ($from !== [] && $to !== [] && $from[0] === $to[0]) {
+            array_shift($from);
+            array_shift($to);
+        }
+
+        return str_repeat('../', count($from)).implode('/', $to);
+    }
+
+    /**
+     * Write a file unless it already holds this.
+     */
+    private function write(string $path, string $contents): void
+    {
+        if ($this->files->exists($path) && $this->files->get($path) === $contents) {
+            return;
+        }
+
+        if (GeneratorRun::current()?->isDryRun() !== true) {
+            $this->files->ensureDirectoryExists(dirname($path));
+        }
+
+        (new FileGenerator($path, $contents, $this->files))->withFileOverwrite(true)->generate();
+    }
+}

@@ -14,4 +14,3 @@ coverage
 src/.DS_Store
 tests/.DS_Store
 /rust/target/
-/e2e/rust/target/

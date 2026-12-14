@@ -1,0 +1,245 @@
+<?php
+
+namespace Nwidart\Modules\Tests\Commands\Make;
+
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Process;
+use Nwidart\Modules\Contracts\RepositoryInterface;
+use Nwidart\Modules\Tests\BaseTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+class ModuleMakeLanguageTest extends BaseTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        foreach (['rust', 'go'] as $language) {
+            config(["modules.companions.{$language}.path" => base_path("modules/.runtime/{$language}")]);
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        (new Filesystem)->deleteDirectory(base_path('modules/.runtime'));
+        $this->artisan('module:delete', ['--all' => true, '--force' => true]);
+        parent::tearDown();
+    }
+
+    private function make(string|array $names, string $language, array $options = []): int
+    {
+        return $this->artisan('module:make', ['name' => (array) $names, '--lang' => $language, '--no-interaction' => true, ...$options]);
+    }
+
+    private function printed(): string
+    {
+        return $this->app[Kernel::class]->output();
+    }
+
+    private function read(string $path): string
+    {
+        return (string) file_get_contents(base_path("modules/{$path}"));
+    }
+
+    public function test_it_makes_a_rust_module()
+    {
+        Process::fake();
+        $this->assertSame(0, $this->make('Payments', 'rust'));
+        Process::assertNothingRan();
+
+        $module = $this->app[RepositoryInterface::class]->findOrFail('Payments');
+        $this->assertSame('rust', $module->getLanguage());
+        $this->assertSame(['prefix' => 'payments'], $module->get('routes'));
+        $this->assertTrue($module->isEnabled());
+
+        $this->assertStringContainsString('name = "module-payments"', $this->read('Payments/Cargo.toml'));
+        $this->assertStringContainsString('impl ServiceProvider for PaymentsServiceProvider', $this->read('Payments/src/lib.rs'));
+        $this->assertFileExists(base_path('modules/Payments/build.rs'));
+        $this->assertFileDoesNotExist(base_path('modules/Payments/composer.json'));
+
+        $migrations = glob(base_path('modules/Payments/database/migrations/*_create_payment_items_table.rs'));
+        $this->assertCount(1, $migrations);
+        $this->assertStringContainsString('pub async fn down', file_get_contents($migrations[0]));
+    }
+
+    public function test_it_makes_a_go_module()
+    {
+        $this->assertSame(0, $this->make('Blog', 'go'));
+
+        $this->assertSame('go', $this->app[RepositoryInterface::class]->findOrFail('Blog')->getLanguage());
+        $this->assertStringContainsString('module modules/blog', $this->read('Blog/go.mod'));
+        $this->assertStringContainsString('package blog', $this->read('Blog/module.go'));
+        $this->assertMatchesRegularExpression('/Name: "\d{4}_\d\d_\d\d_\d{6}_create_blog_items_table"/', $this->read('Blog/module.go'));
+        $this->assertStringContainsString('Down:', $this->read('Blog/module.go'));
+    }
+
+    public function test_no_placeholder_is_left_in_any_file()
+    {
+        $this->make('Payments', 'rust');
+        $this->make('Blog', 'go');
+
+        foreach ((new Filesystem)->allFiles(base_path('modules'), true) as $file) {
+            $this->assertDoesNotMatchRegularExpression('/\$[A-Z_]+\$/', $file->getContents(), $file->getPathname());
+        }
+    }
+
+    public function test_a_plain_module_has_no_migration()
+    {
+        $this->make('Payments', 'rust', ['--plain' => true]);
+        $this->make('Blog', 'go', ['--plain' => true]);
+
+        $this->assertSame([], glob(base_path('modules/Payments/database/migrations/*.rs')));
+        // The macro reads this folder, so git has to keep it.
+        $this->assertFileExists(base_path('modules/Payments/database/migrations/.gitkeep'));
+        $this->assertStringNotContainsString('Migration', $this->read('Blog/module.go'));
+    }
+
+    public function test_the_companion_holds_every_module_of_its_language()
+    {
+        $this->make(['Payments', 'Refunds'], 'rust');
+        $this->make(['Blog', 'Comments'], 'go');
+
+        $cargo = $this->read('.runtime/rust/Cargo.toml');
+        $this->assertStringContainsString('module-payments = { path = "../../Payments" }', $cargo);
+        $this->assertStringContainsString('module-refunds = { path = "../../Refunds" }', $cargo);
+        $this->assertStringContainsString('.with("Payments", module_payments::PaymentsServiceProvider)', $this->read('.runtime/rust/src/modules.rs'));
+        $this->assertStringContainsString('.with("Refunds", module_refunds::RefundsServiceProvider)', $this->read('.runtime/rust/src/modules.rs'));
+
+        $mod = $this->read('.runtime/go/go.mod');
+        foreach (['blog' => 'Blog', 'comments' => 'Comments'] as $package => $name) {
+            $this->assertSame(1, substr_count($mod, "modules/{$package} v0.0.0"));
+            $this->assertSame(1, substr_count($mod, "modules/{$package} => ../../{$name}"));
+            $this->assertStringContainsString("{Name: \"{$name}\", Package: {$package}.New()}", $this->read('.runtime/go/modules.go'));
+        }
+        $this->assertStringNotContainsString('Blog', $cargo);
+    }
+
+    public function test_your_own_changes_to_the_companion_stay()
+    {
+        $this->make('Payments', 'rust');
+        $this->make('Blog', 'go');
+        $changes = [
+            '.runtime/rust/src/main.rs' => '// mine',
+            '.runtime/go/main.go' => '// mine',
+            '.runtime/rust/Cargo.toml' => str_replace("[dependencies]\n", "[dependencies]\nserde = \"1\"\n", $this->read('.runtime/rust/Cargo.toml')),
+            // What "go mod tidy" makes of the file.
+            '.runtime/go/go.mod' => "module companion\n\ngo 1.27\n\nrequire (\n\tgithub.com/mine/package v1.0.0\n\tmodules/blog v0.0.0\n)\n\nreplace (\n\tmodules/blog => ../../Blog\n)\n",
+        ];
+        foreach ($changes as $path => $content) {
+            file_put_contents(base_path("modules/{$path}"), $content);
+        }
+
+        $this->make('Refunds', 'rust');
+        $this->make('Comments', 'go');
+
+        $this->assertSame('// mine', $this->read('.runtime/rust/src/main.rs'));
+        $this->assertSame('// mine', $this->read('.runtime/go/main.go'));
+        $this->assertStringContainsString('serde = "1"', $this->read('.runtime/rust/Cargo.toml'));
+        $mod = $this->read('.runtime/go/go.mod');
+        $this->assertStringContainsString('github.com/mine/package v1.0.0', $mod);
+        $this->assertSame(1, substr_count($mod, 'modules/blog v0.0.0'));
+        $this->assertSame(1, substr_count($mod, 'modules/comments => ../../Comments'));
+    }
+
+    public function test_deleting_a_module_takes_it_out_of_the_companion()
+    {
+        $this->make(['Payments', 'Refunds'], 'rust');
+        $this->make('Blog', 'go');
+        $this->artisan('module:delete', ['module' => ['Payments', 'Blog'], '--force' => true]);
+
+        $this->assertStringNotContainsString('ayments', $this->read('.runtime/rust/Cargo.toml').$this->read('.runtime/rust/src/modules.rs'));
+        $this->assertStringContainsString('Refunds', $this->read('.runtime/rust/src/modules.rs'));
+        $this->assertStringNotContainsString('blog', $this->read('.runtime/go/go.mod').$this->read('.runtime/go/modules.go'));
+    }
+
+    public function test_deleting_a_module_makes_no_companion_in_a_folder_without_one()
+    {
+        $this->make('Payments', 'rust');
+        (new Filesystem)->deleteDirectory(base_path('modules/.runtime/rust'));
+        mkdir(base_path('modules/.runtime/rust'));
+        $this->artisan('module:delete', ['module' => ['Payments'], '--force' => true]);
+
+        $this->assertSame([], (new Filesystem)->allFiles(base_path('modules/.runtime/rust'), true));
+    }
+
+    public function test_a_companion_whose_list_of_modules_is_gone_stops_before_anything_is_written()
+    {
+        $this->make('Payments', 'rust');
+        file_put_contents(base_path('modules/.runtime/rust/Cargo.toml'), "[dependencies]\n");
+
+        $this->assertNotSame(0, $this->make('Refunds', 'rust'));
+        $this->assertStringContainsString('Cargo.toml', $this->printed());
+        $this->assertDirectoryDoesNotExist(base_path('modules/Refunds'));
+    }
+
+    /** Go rejects these as package names, or the generated code already uses them. */
+    #[DataProvider('reservedNames')]
+    public function test_a_name_that_go_reserves_gets_another_package_name(string $name)
+    {
+        $this->make($name, 'go');
+        $package = strtolower($name).'module';
+
+        $this->assertStringContainsString("package {$package}\n", $this->read("{$name}/module.go"));
+        $this->assertStringContainsString("modules/{$package}\"", $this->read('.runtime/go/modules.go'));
+    }
+
+    public static function reservedNames(): array
+    {
+        return [['Type'], ['Package'], ['Internal'], ['Main'], ['Schema']];
+    }
+
+    public function test_a_dry_run_lists_the_files_and_writes_nothing()
+    {
+        $this->assertSame(0, $this->make('Payments', 'rust', ['--dry-run' => true, '--json' => true]));
+
+        $paths = array_column(json_decode($this->printed(), true)['files'], 'path');
+        foreach (['Payments/module.json', 'Payments/Cargo.toml', 'Payments/src/lib.rs', '.runtime/rust/Cargo.toml', '.runtime/rust/src/modules.rs'] as $path) {
+            $this->assertContains(base_path("modules/{$path}"), $paths);
+        }
+        $this->assertDirectoryDoesNotExist(base_path('modules/Payments'));
+        $this->assertDirectoryDoesNotExist(base_path('modules/.runtime'));
+    }
+
+    public function test_an_existing_module_is_kept_unless_forced()
+    {
+        $this->make('Payments', 'rust');
+        file_put_contents(base_path('modules/Payments/src/lib.rs'), '// mine');
+
+        $this->assertNotSame(0, $this->make('Payments', 'go'));
+        $this->assertSame('// mine', $this->read('Payments/src/lib.rs'));
+
+        $this->assertSame(0, $this->make('Payments', 'go', ['--force' => true]));
+        $this->assertFileDoesNotExist(base_path('modules/Payments/src/lib.rs'));
+        $this->assertStringNotContainsString('Payments', $this->read('.runtime/rust/src/modules.rs'));
+        $this->assertStringContainsString('Payments', $this->read('.runtime/go/modules.go'));
+    }
+
+    public function test_it_refuses_an_unknown_language_and_options_for_php_modules()
+    {
+        $this->assertNotSame(0, $this->make('Payments', 'python'));
+        $this->assertStringContainsString('python', $this->printed());
+
+        foreach (['api', 'web', 'inertia', 'author-name'] as $option) {
+            $this->assertNotSame(0, $this->make('Payments', 'rust', ["--{$option}" => $option === 'author-name' ? 'Someone' : true]));
+            $this->assertStringContainsString("--{$option}", $this->printed());
+        }
+        $this->assertDirectoryDoesNotExist(base_path('modules/Payments'));
+    }
+
+    public function test_the_language_defaults_to_php()
+    {
+        $this->assertSame(0, $this->make('Shop', 'PHP'));
+        $this->assertFileExists(base_path('modules/Shop/composer.json'));
+        $this->assertDirectoryDoesNotExist(base_path('modules/.runtime'));
+    }
+
+    public function test_a_generator_for_php_files_refuses_a_module_in_another_language()
+    {
+        $this->make('Payments', 'rust');
+
+        $this->assertNotSame(0, $this->artisan('module:make-model', ['model' => 'Invoice', 'module' => 'Payments']));
+        $this->assertStringContainsString('written in rust', $this->printed());
+        $this->assertDirectoryDoesNotExist(base_path('modules/Payments/app'));
+    }
+}

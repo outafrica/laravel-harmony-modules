@@ -1,0 +1,13 @@
+// Package $GO_PACKAGE$ is the $NAME$ module.
+package $GO_PACKAGE$
+
+import laravel "go.laravel.com"
+
+type Module struct{}
+
+// New returns the module for the companion.
+func New() Module { return Module{} }
+
+func (Module) Register(app *laravel.Registrar) error {
+	return nil
+}

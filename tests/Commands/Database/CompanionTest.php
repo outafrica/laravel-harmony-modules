@@ -38,7 +38,7 @@ class CompanionTest extends BaseTestCase
     {
         $write = 'file_put_contents('.var_export($this->record, true).', json_encode(["arguments" => array_slice($argv, 1), "folder" => getcwd(), "environment" => getenv()]));';
 
-        config(['modules.companions.rust' => ['command' => [PHP_BINARY, '-r', $write.$then, '--'], ...$settings]]);
+        config(['modules.companions.rust' => ['command' => [PHP_BINARY, '-r', $write.$then, '--'], 'environment' => ['DATABASE_URL' => 'sqlite:///test'], ...$settings]]);
     }
 
     private function recorded(string $key): mixed
@@ -74,6 +74,7 @@ class CompanionTest extends BaseTestCase
 
     public function test_a_companion_gets_its_own_environment_and_not_the_apps()
     {
+        config(['app.key' => 'base64:key']);
         putenv('COMPANION_TEST_SECRET=leaked');
         $_ENV['COMPANION_TEST_SECRET'] = $_SERVER['COMPANION_TEST_SECRET'] = 'leaked';
 
@@ -89,9 +90,37 @@ class CompanionTest extends BaseTestCase
         $this->assertSame('sqlite://test', $environment['DATABASE_URL']);
         $this->assertSame(getenv('PATH'), $environment['PATH']);
         $this->assertArrayNotHasKey('COMPANION_TEST_SECRET', $environment);
-        $this->assertArrayNotHasKey('APP_ENV', $environment);
+        $this->assertSame('testing', $environment['APP_ENV']);
+        $this->assertSame('base64:key', $environment['APP_KEY']);
         $this->assertArrayNotHasKey('EMPTY', $environment);
         $this->assertSame(realpath(sys_get_temp_dir()), realpath($this->recorded('folder')));
+    }
+
+    public function test_a_companion_gets_the_apps_default_database()
+    {
+        config(['database.default' => 'shop', 'database.connections.shop' => ['driver' => 'mysql', 'host' => 'db', 'port' => 3306, 'database' => 'shop', 'username' => 'app', 'password' => 'p@ss']]);
+        $this->companion('', ['environment' => []]);
+
+        $this->assertSame(0, $this->artisan('module:migrate', ['module' => ['Payments'], '--no-interaction' => true]));
+        $this->assertSame('mysql://app:p%40ss@db:3306/shop', $this->recorded('environment')['DATABASE_URL']);
+    }
+
+    public function test_a_database_the_companion_cannot_use_stops_the_command()
+    {
+        // The tests' own database is in memory.
+        $this->companion('', ['environment' => []]);
+
+        $this->assertSame(1, $this->artisan('module:migrate', ['module' => ['Payments'], '--no-interaction' => true]));
+        $this->assertStringContainsString('DATABASE_URL', $this->app[Kernel::class]->output());
+        $this->assertNull($this->recorded('arguments'));
+    }
+
+    public function test_a_companion_that_was_never_made_is_an_error()
+    {
+        $this->companion('', ['path' => base_path('modules/.runtime/nothing')]);
+
+        $this->assertSame(1, $this->artisan('module:migrate', ['module' => ['Payments'], '--no-interaction' => true]));
+        $this->assertStringContainsString('does not exist', $this->app[Kernel::class]->output());
     }
 
     public function test_a_prohibited_or_unconfirmed_rollback_never_reaches_the_companion()

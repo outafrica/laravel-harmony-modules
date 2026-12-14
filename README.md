@@ -8,28 +8,15 @@ It takes the place of `nwidart/laravel-modules`. The PHP classes keep their `Nwi
 
 ## Modules in Rust and Go
 
-A module in another language says so in its `module.json`:
-
-```json
-{
-    "name": "Payments",
-    "alias": "payments",
-    "language": "rust",
-    "routes": { "prefix": "payments" },
-    "priority": 0
-}
+```bash
+php artisan module:make Payments --lang=rust
 ```
 
-All modules in one language run in one small Laravel app beside yours, the companion. Tell the package how to run it in `config/modules.php`:
-
-```php
-'companions' => [
-    'rust' => [
-        'command' => [base_path('Modules/.runtime/rust/target/release/runtime')],
-        'environment' => ['APP_ENV' => env('APP_ENV'), 'DATABASE_URL' => env('COMPANION_DATABASE_URL')],
-    ],
-],
+```bash
+php artisan module:make Blog --lang=go
 ```
+
+This makes the module with a first migration (`--plain` leaves that out), and adds it to the companion: a small Laravel app in the same language that runs all its modules. The companions are in `Modules/.runtime/rust` and `Modules/.runtime/go`. Commit them with your app. `module:make` and `module:delete` keep their list of modules, and leave your other changes alone.
 
 The same commands then work for a module in any language:
 
@@ -41,9 +28,31 @@ php artisan module:migrate Payments
 php artisan module:migrate-rollback Payments --step=1
 ```
 
-A companion doesn't get your app's own environment, because Rust and Go reject some of its values. It only gets `PATH`, `HOME`, `TMPDIR` and what you list under `environment`.
+You need [Rust](https://rustup.rs) 1.99 or [Go](https://go.dev/dl/) 1.27. The first command in a companion takes a few minutes, because it downloads and compiles the framework.
 
-`module:migrate` and `module:migrate-rollback` are the only module commands that reach a companion so far. The others say so. Creating Rust and Go modules, building the companions and passing web requests on to them are still to come.
+**What works so far:** making and deleting a module, `module:migrate` and `module:migrate-rollback`. Other commands, such as `module:migrate-status`, stop with a message. Your PHP app doesn't pass web requests on to these modules yet.
+
+### Settings
+
+A companion gets your app's name, key, environment and default database, and `PATH`, `HOME` and `TMPDIR`. It gets nothing else from your `.env`, because Rust and Go reject some of its values. Add more under `companions` in `config/modules.php`.
+
+It can't take over some database settings: a table prefix, read and write hosts, a socket, a PostgreSQL schema other than `public`, and PDO options such as a MySQL certificate. It then stops and asks you to set its `DATABASE_URL`, instead of connecting without them.
+
+### In production
+
+By default, a companion is compiled when you run a command. On a server without Rust or Go, build the program first and give its full path in `MODULES_RUST_COMPANION` or `MODULES_GO_COMPANION`.
+
+In `Modules/.runtime/rust`, this makes `target/release/companion`:
+
+```bash
+cargo build --release
+```
+
+In `Modules/.runtime/go`, this makes `companion`:
+
+```bash
+go build -mod=mod -o companion .
+```
 
 ### A Rust module
 
@@ -71,19 +80,13 @@ pub async fn down(tx: &mut Transaction<'_>) -> laravel::Result<()> {
 
 A rollback stops before it undoes anything if one of the migrations has no `down`. It works with Laravel Rust as released. The macro is based on Laravel's and uses three names that Laravel keeps hidden, so each new Laravel Rust release needs a test run first.
 
-The companion adds its modules by name:
-
-```rust
-providers.add(Modules::default().with("Payments", PaymentsServiceProvider));
-```
-
 ### A Go module
 
-`Down` is a field of Laravel's own `db.Migration`. It is [proposed to Laravel Go](https://github.com/laravel/go-framework/pull/680) and not in a release, so the Go package only builds with our version of the framework for now.
+`Down` is a field of Laravel's own `db.Migration`. It is [proposed to Laravel Go](https://github.com/laravel/go-framework/pull/680) and not in a release, so the generated `go.mod` files use [our version of the framework](https://github.com/outafrica/go-framework) for now.
 
 ### Tests
 
-[e2e/run.sh](e2e/run.sh) makes a new Laravel app with modules in all three languages, and migrates and rolls back each one.
+[e2e/run.sh](e2e/run.sh) makes a new Laravel app, makes modules in all three languages, and migrates and rolls back each one.
 
 ## What it does in PHP
 

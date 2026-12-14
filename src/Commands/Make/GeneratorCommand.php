@@ -185,8 +185,15 @@ abstract class GeneratorCommand extends Command
             return null;
         }
 
-        if ($this->moduleRepository()->find($name) === null) {
+        $module = $this->moduleRepository()->find($name);
+
+        if ($module === null) {
             return "Module [{$name}] does not exist.";
+        }
+
+        // module:make only calls generators for a module in PHP, which a dry run hasn't written yet.
+        if (GeneratorRun::current()?->plannedModule($name) === null && ! $module->isPhp()) {
+            return "Module [{$name}] is written in {$module->getLanguage()}, and {$this->getName()} writes PHP files.";
         }
 
         return null;

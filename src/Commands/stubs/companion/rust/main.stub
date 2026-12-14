@@ -1,0 +1,11 @@
+//! Runs the modules written in Rust. Change this file as you like: module:make only creates it.
+
+mod modules;
+
+fn main() -> std::process::ExitCode {
+    laravel::Application::configure()
+        .with_providers(|providers| {
+            providers.add(modules::all());
+        })
+        .run()
+}

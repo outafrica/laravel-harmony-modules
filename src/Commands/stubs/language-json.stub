@@ -1,0 +1,13 @@
+{
+    "name": "$NAME$",
+    "alias": "$LOWER$",
+    "description": "",
+    "keywords": [],
+    "language": "$LANGUAGE$",
+    "routes": {
+        "prefix": "$LOWER$"
+    },
+    "priority": 0,
+    "providers": [],
+    "files": []
+}
