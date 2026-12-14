@@ -12,7 +12,7 @@
  * config and lang files to both sides (benchmarks/weight.php), to separate the package's cost
  * per module from the cost of what is inside each module.
  *
- *   composer bench                                   # quick: steps 10,100,500, base = merge-base with origin/master
+ *   composer bench                                   # quick: steps 10,100,500, base = merge-base with origin/main
  *   composer bench -- --profile=heavy                # quick plus the weight table (light and heavy)
  *   composer bench -- --full                         # steps 0,10,50,100,250,500, every scenario and weight profile
  *   php benchmarks/bench.php --base=v13.5.0 --steps=100 --runs=9 --json=build/bench/report.json
@@ -100,8 +100,8 @@ function main(array $opts, string $root, string $work, int $started): int
     @mkdir($work, 0777, true);
 
     $headDir = realpath((string) ($opts['head'] ?? $root)) ?: throw new RuntimeException('--head is not a directory.');
-    $baseRef = (string) ($opts['base'] ?? 'merge-base of HEAD and origin/master');
-    $baseSha = $opts['base'] ?? trim(git(['merge-base', 'HEAD', 'origin/master'], $root)['out']);
+    $baseRef = (string) ($opts['base'] ?? 'merge-base of HEAD and origin/main');
+    $baseSha = $opts['base'] ?? trim(git(['merge-base', 'HEAD', 'origin/main'], $root)['out']);
     $baseSha = trim(git(['rev-parse', '--verify', $baseSha.'^{commit}'], $root)['out']);
     $baseDir = checkoutBase($root, $work, $baseSha);
 

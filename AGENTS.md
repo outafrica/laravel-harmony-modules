@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository.
 
 ## Project
 
-`nwidart/laravel-modules`: a Laravel package for splitting a large Laravel app into modules (each module is like a mini package with its own providers, routes, views, migrations). Namespace `Nwidart\Modules\` maps to `src/`. The `master` branch targets Laravel 13 / PHP ^8.3 (branch alias `13.x-dev`). Each package major version tracks one Laravel major, so fixes go to the branch matching the target Laravel version.
+`outafrica/laravel-harmony-modules`, built from `nwidart/laravel-modules`: a Laravel package for splitting a large Laravel app into modules (each module is like a mini package with its own providers, routes, views, migrations). Namespace `Nwidart\Modules\` maps to `src/`. The `main` branch targets Laravel 13 / PHP ^8.3 (branch alias `0.1.x-dev`).
 
 ## Commands
 
@@ -25,9 +25,9 @@ composer bench                      # benchmark this checkout against its base a
 
 PHPStan has no baseline. Lumen is not installed in dev, so `phpstan.neon.dist` ignores `class.notFound` for `Laravel\Lumen\*`. The Lumen classes are deprecated and v14 removes them and this ignore. PHPStan analyses for PHP 8.3 to 8.5 (`phpVersion` in `phpstan.neon.dist`), not for the local PHP, so local results match CI. Correct vendor types in `phpstan/stubs/` (currently `Factory.stub`), not in ignores. `MigrationLoaderTrait` has a `trait.unused` ignore because it is deprecated and removed in v14. Fix new errors. Do not add a baseline or new `ignoreErrors` entries without maintainer approval.
 
-CI (`.github/workflows/php.yml`) runs `composer test` on PHP 8.3, 8.4, and 8.5, and `composer analyse` on PHP 8.3. CI also runs Pint with `composer lint` and auto-commits style fixes; on pull requests from forks it runs `composer lint:check` instead. Plain test runs need no coverage setup, even with Xdebug loaded. Only `composer test-coverage` needs Xdebug or PCOV. Do not add coverage reports back to `phpunit.xml.dist`.
+CI (`.github/workflows/tests.yml`) runs `composer test` on PHP 8.3, 8.4 and 8.5 and with the lowest dependency versions, PHPStan and Pint (checks only), the Go and Rust tests, and `e2e/run.sh` and `e2e/login.sh` on every database. Plain test runs need no coverage setup, even with Xdebug loaded. Only `composer test-coverage` needs Xdebug or PCOV. Do not add coverage reports back to `phpunit.xml.dist`.
 
-Commit messages must follow Conventional Commits (`fix(scope): description`, see `CONTRIBUTING.md`); CI checks every PR commit and releases are generated from them. For releases, see `RELEASING.md`.
+Commit messages must follow Conventional Commits (`fix(scope): description`, see `CONTRIBUTING.md`); CI checks every PR commit. For releases, see `RELEASING.md`.
 
 ## Git worktrees
 
@@ -35,7 +35,7 @@ Never use `git stash` in a git worktree of this repo. The stash list is stored o
 
 Instead:
 
-- Compare against the base with `git diff origin/master` or `git diff <base>...HEAD`.
+- Compare against the base with `git diff origin/main` or `git diff <base>...HEAD`.
 - Save work with a temporary commit: `git commit -m "wip"`, then `git reset --soft HEAD~1` to undo it.
 - Use a separate worktree.
 
@@ -88,7 +88,7 @@ Stubs live in `src/Commands/stubs/` and users can publish them to `stubs/nwidart
 
 ### Benchmarks
 
-`benchmarks/bench.php` (runner), `probe.php` (boot probe) and `weight.php` (module-weight files) build throwaway Laravel apps under `build/bench/` and compare this checkout with a base ref. `.github/workflows/benchmark.yml` runs it on a PR labelled `benchmark` or `benchmark-full`, and `benchmark-comment.yml` posts the report. Run one benchmark at a time per machine. See `CONTRIBUTING.md`.
+`benchmarks/bench.php` (runner), `probe.php` (boot probe) and `weight.php` (module-weight files) build throwaway Laravel apps under `build/bench/` and compare this checkout with a base ref. Run one benchmark at a time per machine. See `CONTRIBUTING.md`.
 
 ## Tests
 
