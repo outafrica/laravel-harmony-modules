@@ -56,7 +56,7 @@ jobs:
         run: |
           gh release view "v$VERSION" > /dev/null 2>&1 && exit 0
           case $VERSION in 0.*|*-*) early=--prerelease ;; *) early= ;; esac
-          awk -v v="$VERSION" '/^## /{show = ($2 == v); next} show' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          awk -v v="$VERSION" '/^##? /{show = ($2 == v); next} show' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" --verify-tag --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" $early
       - name: Wait for Packagist
         run: .github/check-packagist.sh
