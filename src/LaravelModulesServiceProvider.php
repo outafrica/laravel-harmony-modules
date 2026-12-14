@@ -38,7 +38,7 @@ class LaravelModulesServiceProvider extends ModulesServiceProvider
             $this->registerNamespaces();
 
             AboutCommand::add('Laravel-Modules', [
-                'Version' => fn () => InstalledVersions::getPrettyVersion('nwidart/laravel-modules'),
+                'Version' => fn () => InstalledVersions::getPrettyVersion('outafrica/laravel-harmony-modules'),
             ]);
         }
 

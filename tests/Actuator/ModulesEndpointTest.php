@@ -55,7 +55,7 @@ class ModulesEndpointTest extends BaseTestCase
 
         $response = $this->getJson('/actuator/modules')->assertOk();
 
-        $this->assertSame('nwidart/laravel-modules', $response->json('package.name'));
+        $this->assertSame('outafrica/laravel-harmony-modules', $response->json('package.name'));
         $this->assertIsString($response->json('package.version'));
         $this->assertNotSame('', $response->json('package.version'));
         $this->assertSame(['name', 'version'], array_keys($response->json('package')));

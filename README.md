@@ -1,8 +1,51 @@
-<p align="center"><img src="art/social-preview.png" alt="Laravel Modules: one app, many self-contained modules" width="100%"></p>
+# Laravel Harmony Modules
 
-[![Latest Version on Packagist](https://img.shields.io/packagist/v/nwidart/laravel-modules.svg?style=flat-square)](https://packagist.org/packages/nwidart/laravel-modules) [![Software License](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](LICENSE.md) [![Tests](https://img.shields.io/github/actions/workflow/status/nWidart/laravel-modules/php.yml?branch=master&label=tests&style=flat-square)](https://github.com/nWidart/laravel-modules/actions/workflows/php.yml) [![Total Downloads](https://img.shields.io/packagist/dt/nwidart/laravel-modules.svg?style=flat-square)](https://packagist.org/packages/nwidart/laravel-modules)
+Split a Laravel app into modules, and write each one in PHP, Rust or Go.
 
-## What it does
+This package is built from [nWidart/laravel-modules](https://github.com/nWidart/laravel-modules) 13.6.1 by Nicolas Widart, under the MIT licence. It is a separate project: nWidart doesn't maintain it, so please don't send them questions about it. It is not released yet.
+
+It takes the place of `nwidart/laravel-modules`. The PHP classes keep their `Nwidart\Modules` namespace, so existing modules run unchanged.
+
+## Modules in Rust and Go
+
+A module in another language says so in its `module.json`:
+
+```json
+{
+    "name": "Payments",
+    "alias": "payments",
+    "language": "rust",
+    "routes": { "prefix": "payments" },
+    "priority": 0
+}
+```
+
+All modules in one language run in one small Laravel app beside yours, the companion. Tell the package how to run it in `config/modules.php`:
+
+```php
+'companions' => [
+    'rust' => [
+        'command' => [base_path('Modules/.runtime/rust/target/release/runtime')],
+        'environment' => ['APP_ENV' => env('APP_ENV'), 'DATABASE_URL' => env('COMPANION_DATABASE_URL')],
+    ],
+],
+```
+
+The same commands then work for a module in any language:
+
+```bash
+php artisan module:migrate Payments
+```
+
+```bash
+php artisan module:migrate-rollback Payments --step=1
+```
+
+A companion doesn't get your app's own environment, because Rust and Go reject some of its values. It only gets `PATH`, `HOME`, `TMPDIR` and what you list under `environment`.
+
+`module:migrate` and `module:migrate-rollback` are the only module commands that reach a companion so far. The others say so. Creating Rust and Go modules, building the companions and passing web requests on to them are still to come.
+
+## What it does in PHP
 
 - Splits a large Laravel app into modules that live in `Modules/`.
 - Each module is a self-contained unit with its own service providers, routes, controllers, models, views, migrations, config and translations. It works like a small Laravel package inside your app.
@@ -32,7 +75,7 @@ PHP 8.3+ and Laravel 13 for the current version. See [Versions](#versions) for o
 ## Install
 
 ```bash
-composer require nwidart/laravel-modules
+composer require outafrica/laravel-harmony-modules
 ```
 
 The service provider and alias are registered automatically. To publish the config file (optional):

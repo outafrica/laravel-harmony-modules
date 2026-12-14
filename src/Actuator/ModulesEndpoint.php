@@ -34,8 +34,8 @@ final class ModulesEndpoint
 
         return [
             'package' => [
-                'name' => 'nwidart/laravel-modules',
-                'version' => InstalledVersions::getPrettyVersion('nwidart/laravel-modules'),
+                'name' => 'outafrica/laravel-harmony-modules',
+                'version' => InstalledVersions::getPrettyVersion('outafrica/laravel-harmony-modules'),
             ],
             'modules' => array_map($this->describe(...), $modules),
         ];

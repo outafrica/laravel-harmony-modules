@@ -1,12 +1,12 @@
 {
-    "name": "nwidart/laravel-modules",
-    "description": "Laravel Module management",
+    "name": "outafrica/laravel-harmony-modules",
+    "description": "Modules for Laravel apps, written in PHP, Rust or Go",
     "keywords": [
         "modules",
         "laravel",
-        "nwidart",
         "module",
-        "rad"
+        "rust",
+        "go"
     ],
     "license": "MIT",
     "authors": [
@@ -23,6 +23,9 @@
         "ext-json": "*",
         "ext-simplexml": "*",
         "wikimedia/composer-merge-plugin": "^2.1"
+    },
+    "replace": {
+        "nwidart/laravel-modules": "13.6.1"
     },
     "require-dev": {
         "phpunit/phpunit": "^12.0|^13.0",
@@ -61,7 +64,7 @@
             }
         },
         "branch-alias": {
-            "dev-master": "13.x-dev"
+            "dev-main": "0.1.x-dev"
         }
     },
     "config": {
