@@ -1,0 +1,184 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 5 * * 1' # Every Monday, to catch new framework releases
+  workflow_dispatch:
+  workflow_call: # release.yml runs these first
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php }}, ${{ matrix.versions }} versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5']
+        versions: [highest]
+        include:
+          - { php: '8.3', versions: lowest }
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite
+          coverage: none
+      - run: composer validate --strict
+      - run: composer update --no-interaction --no-progress ${{ matrix.versions == 'lowest' && '--prefer-lowest' || '' }}
+      - run: composer test
+      - if: matrix.versions == 'highest'
+        run: composer audit
+
+  style:
+    name: PHPStan and Pint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - run: composer update --no-interaction --no-progress
+      - run: composer analyse
+      - run: composer lint:check
+
+  go:
+    name: Go
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - *checkout
+      - &go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  rust:
+    name: Rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - *checkout
+      - &rust
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - if: github.event_name == 'schedule'
+        name: Use the newest dependencies
+        run: cargo update
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo install cargo-audit --version 0.23.0 --locked && cargo audit
+
+  # New Laravel apps, with modules that module:make creates. They get the newest framework releases.
+  modules:
+    name: Modules in every language, ${{ matrix.store }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { store: SQLite, connection: sqlite }
+          - { store: MySQL, connection: mysql, port: 33306 }
+          - { store: PostgreSQL, connection: pgsql, port: 35432 }
+    services: &databases
+      mysql:
+        image: mysql:8.4
+        ports: ['33306:3306']
+        env: { MYSQL_DATABASE: harmony, MYSQL_USER: harmony, MYSQL_PASSWORD: harmony, MYSQL_RANDOM_ROOT_PASSWORD: 'yes' }
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -uharmony -pharmony" --health-interval 5s --health-retries 20
+      postgres:
+        image: postgres:17
+        ports: ['35432:5432']
+        env: { POSTGRES_DB: harmony, POSTGRES_USER: harmony, POSTGRES_PASSWORD: harmony }
+        options: --health-cmd "pg_isready -U harmony" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ['36379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 20
+    steps:
+      - *checkout
+      - &php
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: redis, pdo_sqlite, pdo_mysql, pdo_pgsql
+          coverage: none
+      - *go
+      - *rust
+      - run: e2e/run.sh
+        env:
+          DB_CONNECTION: ${{ matrix.connection }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ matrix.port }}
+          DB_DATABASE: harmony
+          DB_USERNAME: harmony
+          DB_PASSWORD: harmony
+
+  login:
+    name: Shared login, ${{ matrix.store }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { store: SQLite, runs: sqlite sqlite-ulid-encrypted }
+          - { store: MySQL, runs: mysql mysql-uuid-encrypted-offset mysql-ulid-nairobi-offset }
+          - { store: PostgreSQL, runs: pgsql pgsql-uuid-encrypted-newyork pgsql-ulid-nairobi }
+          - { store: Redis, runs: redis redis-uuid-encrypted }
+    services: *databases
+    steps:
+      - *checkout
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: outafrica/laravel-harmony
+          ref: 1a31eb2585db1fb003910db86a917061467109ee48ff4a9fb37aa049849839f4 # The branch modules-package
+          path: laravel-harmony
+          persist-credentials: false
+      - *php
+      - *go
+      - *rust
+      - run: e2e/login.sh ${{ matrix.runs }}
+        env:
+          LARAVEL_HARMONY: ${{ github.workspace }}/laravel-harmony
+          SERVERS: running
+
+  commits:
+    name: Commit messages
+    # Dependabot writes its own.
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: .github/check-commits.sh "origin/$BASE..$HEAD"
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          HEAD: ${{ github.event.pull_request.head.sha }}

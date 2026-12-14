@@ -17,7 +17,6 @@ Report security vulnerabilities privately, as described in [SECURITY.md](SECURIT
 * Format the code with `composer lint` (Pint).
 * Run `composer check` before opening a pull request.
 * Pull requests should be accompanied by passing tests.
-* Please remember ensure you commit to the correct major version, IE v11 for Laravel 11.
 * Commit messages must follow [Conventional Commits](#commit-messages).
 
 ## Setup
@@ -32,16 +31,14 @@ Format the code with [Pint](https://laravel.com/docs/pint):
 ```bash
 composer lint
 ```
-CI runs Pint on every pull request. On pull requests from this repository it commits the fixes for you.
-
-To check style without changing files, run `composer lint:check`.
+GitHub checks the style of every pull request. To check it without changing files, run `composer lint:check`.
 
 ## Before opening a pull request
 
 ```bash
 composer check
 ```
-This runs `composer lint:check`, `composer analyse`, and `composer test`. CI runs the same checks.
+This runs `composer lint:check`, `composer analyse`, and `composer test`. GitHub runs them too, with the Go and Rust tests and the scripts in `e2e`.
 
 ## Benchmarks
 
@@ -57,13 +54,11 @@ composer bench -- --profile=heavy               # adds a table for modules with 
 composer bench -- --full                        # every step, scenario and profile, about 12 minutes
 composer bench -- --base=v13.5.0 --steps=100    # compare against a tag, at one step
 ```
-Options go after `--`. By default the base is the merge-base with `origin/master` and the head is the current checkout, uncommitted changes included. See the header of `benchmarks/bench.php` for all options.
+Options go after `--`. By default the base is the merge-base with `origin/main` and the head is the current checkout, uncommitted changes included. See the header of `benchmarks/bench.php` for all options.
 
 The report is Markdown on stdout. A row is `REGRESSION` or `faster` only when the median changes by at least 3% and by at least twice the larger side's IQR (as a percentage of its median). Anything else is `within noise`. Memory, included files, and providers are exact differences.
 
 Compare base and head from the same run only. Numbers differ between machines, and a busy machine widens the IQR and hides small changes.
-
-On a pull request, a maintainer adds the `benchmark` label (quick) or the `benchmark-full` label. The report appears in the job summary and as one comment on the pull request, updated in place. The workflow removes the label afterwards, so adding it again reruns the benchmark. It also runs for pull requests from forks.
 
 ## Tests
 
@@ -90,23 +85,23 @@ composer test-coverage
 
 ## Commit messages
 
-Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). CI checks the subject line of every commit in a pull request (merge commits are skipped). Releases and the CHANGELOG are generated from these messages, see [RELEASING.md](RELEASING.md).
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). GitHub checks the subject line of every commit in a pull request (merge commits are skipped). Add a line to "Unreleased" in [CHANGELOG.md](CHANGELOG.md) for a change that users notice. [RELEASING.md](RELEASING.md) explains releases.
 
 Format: `type(scope): description`. The scope is optional and lowercase.
 
-| Type | Use for | Release |
-| --- | --- | --- |
-| `feat` | A new feature, command, or option | minor |
-| `fix` | A bug fix | patch |
-| `perf` | A performance improvement | patch |
-| `refactor` | A code change that is neither a fix nor a feature | patch |
-| `docs` | Documentation only | patch |
-| `test` | Tests only | patch |
-| `build` | Composer, dependencies, packaging | patch |
-| `ci` | GitHub Actions workflows | patch |
-| `chore` | Other maintenance | patch |
-| `style` | Formatting only | patch |
-| `revert` | Reverting an earlier commit | patch |
+| Type | Use for |
+| --- | --- |
+| `feat` | A new feature, command, or option |
+| `fix` | A bug fix |
+| `perf` | A performance improvement |
+| `refactor` | A code change that is neither a fix nor a feature |
+| `docs` | Documentation only |
+| `test` | Tests only |
+| `build` | Composer, dependencies, packaging |
+| `ci` | GitHub Actions workflows |
+| `chore` | Other maintenance |
+| `style` | Formatting only |
+| `revert` | Reverting an earlier commit |
 
 Examples:
 
@@ -118,6 +113,6 @@ test(commands): cover module:enable with --all
 revert: feat(make): add module:make-foo command
 ```
 
-A breaking change adds `!` after the type or scope, for example `feat(config)!: rename the scan.paths key`. Describe it in a `BREAKING CHANGE:` footer in the commit body. Major versions follow Laravel majors, so breaking changes are only released with a new Laravel major.
+A breaking change adds `!` after the type or scope, for example `feat(config)!: rename the scan.paths key`. Describe it in a `BREAKING CHANGE:` footer in the commit body.
 
 To fix commit messages already pushed to your branch, reword them with `git rebase -i` and force-push.

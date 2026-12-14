@@ -12,12 +12,12 @@ updates:
     # Wait a week after a release before proposing it.
     cooldown:
       default-days: 7
-    # "chore(deps): ..." and "chore(deps-dev): ...": cliff.toml leaves these out of the CHANGELOG.
+    # "chore(deps): ..." and "chore(deps-dev): ...".
     commit-message:
       prefix: chore
       include: scope
     ignore:
-      # The package major tracks the Laravel major: moving to a new Laravel major is a manual release.
+      # Moving to a new Laravel major is a manual change.
       - dependency-name: laravel/framework
         update-types: ["version-update:semver-major"]
       - dependency-name: orchestra/testbench
