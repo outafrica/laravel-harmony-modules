@@ -347,7 +347,8 @@ class ModuleTestCommandTest extends BaseTestCase
     {
         return [
             'rust' => ['rust', ['cargo', 'test'], ['cargo', 'test', 'checkout']],
-            'go' => ['go', ['go', 'test', './...'], ['go', 'test', '-run', 'checkout', './...']],
+            // -mod=mod: a module has no go.sum of its own, since the companion builds it.
+            'go' => ['go', ['go', 'test', '-mod=mod', './...'], ['go', 'test', '-mod=mod', '-run', 'checkout', './...']],
         ];
     }
 

@@ -140,7 +140,8 @@ class ModuleTestCommand extends BaseCommand
         $filter = is_string($filter = $this->option('filter')) && $filter !== '' ? $filter : null;
         $command = $module->getLanguage() === 'rust'
             ? ['cargo', 'test', ...($filter === null ? [] : [$filter])]
-            : ['go', 'test', ...($filter === null ? [] : ['-run', $filter]), './...'];
+            // The companion builds a Go module, so the module has no go.sum of its own until this writes one.
+            : ['go', 'test', '-mod=mod', ...($filter === null ? [] : ['-run', $filter]), './...'];
         $environment = [];
 
         if ($module->getLanguage() === 'rust' && getenv('CARGO_TARGET_DIR') === false && is_string($companion = config('modules.companions.rust.path'))) {

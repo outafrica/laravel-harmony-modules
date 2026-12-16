@@ -40,7 +40,7 @@ php artisan module:seed Blog --class=posts
 php artisan module:test Payments
 ```
 
-A Rust module's migrations are files in `database/migrations`, each with a `migrate` and a `down` function. Its seeders are the `#[seeder]` functions in its crate: `module:seed` runs the one marked `#[seeder(default)]`, and `--class` names another. A Go module's migrations are listed in `All`, in its `database/migrations` package, and `module:make-migration` adds each new one there. Its seeders are what its `Seeders()` method returns, which is `All` in its `database/seeders` package. `module:seed` runs them all, in order, in one transaction. Since a module's seeders can't use `laravel.CallSeeder`, one seeder runs another by calling its `Run` function. `module:test` runs `cargo test` or `go test ./...` in the module's folder.
+A Rust module's migrations are files in `database/migrations`, each with a `migrate` and a `down` function. Its seeders are the `#[seeder]` functions in its crate: `module:seed` runs the one marked `#[seeder(default)]`, and `--class` names another. A Go module's migrations are listed in `All`, in its `database/migrations` package, and `module:make-migration` adds each new one there. Its seeders are what its `Seeders()` method returns, which is `All` in its `database/seeders` package. `module:seed` runs them all, in order, in one transaction. Since a module's seeders can't use `laravel.CallSeeder`, one seeder runs another by calling its `Run` function. `module:test` runs `cargo test` or `go test -mod=mod ./...` in the module's folder.
 
 You need [Rust](https://rustup.rs) 1.99 or [Go](https://go.dev/dl/) 1.27. The first command in a companion takes a few minutes, because it downloads and compiles the framework.
 
