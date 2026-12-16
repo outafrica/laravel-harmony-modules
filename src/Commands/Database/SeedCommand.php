@@ -32,8 +32,6 @@ class SeedCommand extends BaseCommand
      */
     protected $description = 'Run database seeder from the specified module or from all modules.';
 
-    protected bool $onlyPhp = true;
-
     /**
      * Whether a db:seed call failed for the module being seeded.
      */
@@ -59,6 +57,16 @@ class SeedCommand extends BaseCommand
 
         // A header line, not a task: db:seed prints its own output, which would split a task line.
         $this->components->twoColumnDetail("Seeding <fg=cyan;options=bold>{$module->getName()}</> Module");
+
+        if (! $module->isPhp()) {
+            $options = array_values(array_filter([
+                $this->option('class') ? '--class='.$this->option('class') : null,
+                $this->option('force') ? '--force' : null,
+            ]));
+            $this->runInCompanion($module, $options, ['database']);
+
+            return;
+        }
 
         try {
             $this->moduleSeed($module);

@@ -1,0 +1,19 @@
+package migrations
+
+import (
+	"context"
+
+	"go.laravel.com/schema"
+)
+
+func $FUNCTION$(ctx context.Context) error {
+	return schema.Drop(ctx, "$TABLE$")
+}
+
+// $FUNCTION$Down undoes $FUNCTION$, for php artisan module:migrate-rollback $NAME$.
+func $FUNCTION$Down(ctx context.Context) error {
+	return schema.Create(ctx, "$TABLE$", func(table *schema.Blueprint) {
+		table.ID()
+		table.Timestamps()
+	})
+}

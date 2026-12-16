@@ -8,6 +8,9 @@ Built from nWidart/laravel-modules 13.6.1, which this package takes the place of
 - Passes web requests from the PHP app to modules in Rust and Go
 - Builds and runs the companion apps with `module:serve`
 - Migrates and rolls back one module in any language with `module:migrate` and `module:migrate-rollback`
+- Resets, refreshes, lists and seeds one module in any language with `module:migrate-reset`, `module:migrate-refresh`, `module:migrate-status` and `module:seed`
+- Writes migrations for modules in Rust and Go with `module:make-migration`. A Go module made now lists its migrations in a `database/migrations` package, and its seeders in `database/seeders`
+- Runs a Rust or Go module's tests with `cargo test` or `go test` in `module:test`
 - Accepts an optional `down` in Rust migrations
 - Connects the shared login of laravel-harmony with `module:companion`
 - Adds `language` and `routes.prefix` to `module.json`

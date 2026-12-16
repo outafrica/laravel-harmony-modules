@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Process;
 use Nwidart\Modules\Contracts\RepositoryInterface;
 use Nwidart\Modules\Tests\BaseTestCase;
 use Nwidart\Modules\Tests\Traits\MemoryConsoleOutput;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -342,6 +343,53 @@ class ModuleTestCommandTest extends BaseTestCase
      * @param  array<string, int>  $exitCodes  The exit code per module name.
      * @param  array<string, int>|string|null  $junit  The testsuite counts, raw XML, or null for no report.
      */
+    public static function languages(): array
+    {
+        return [
+            'rust' => ['rust', ['cargo', 'test'], ['cargo', 'test', 'checkout']],
+            'go' => ['go', ['go', 'test', './...'], ['go', 'test', '-run', 'checkout', './...']],
+        ];
+    }
+
+    #[DataProvider('languages')]
+    public function test_a_module_in_another_language_runs_its_own_tests(string $language, array $command, array $filtered)
+    {
+        $this->setLanguage('Shop', $language);
+        $ran = [];
+        Process::fake(function (PendingProcess $process) use (&$ran) {
+            $ran[] = [$process->command, $process->path, $process->environment];
+
+            return Process::result(exitCode: 3);
+        });
+
+        $this->assertSame(3, $this->artisan('module:test', ['module' => ['Shop']]));
+        $this->assertSame(3, $this->artisan('module:test', ['module' => ['Shop'], '--filter' => 'checkout']));
+
+        $this->assertSame([$command, $filtered], array_column($ran, 0));
+        $this->assertSame($this->repository->find('Shop')->getPath(), $ran[0][1]);
+        if ($language === 'rust') {
+            // The companion's build, so the module isn't compiled twice.
+            $this->assertSame(config('modules.companions.rust.path').'/target', $ran[0][2]['CARGO_TARGET_DIR']);
+        }
+    }
+
+    public function test_json_mode_has_no_counts_for_a_module_in_another_language()
+    {
+        $this->setLanguage('Shop', 'go');
+        Process::fake(fn () => Process::result(exitCode: 0));
+
+        $this->assertSame(0, $this->artisan('module:test', ['module' => ['Shop'], '--json' => true]));
+
+        $this->assertSame('{"modules":[{"name":"Shop","ran":true,"passed":null,"failed":null,"skipped":null,"exit_code":0}],"passed":0,"failed":0,"skipped":0,"exit_code":0}'."\n", Artisan::output());
+    }
+
+    private function setLanguage(string $module, string $language): void
+    {
+        $file = $this->repository->find($module)->getPath().'/module.json';
+        file_put_contents($file, json_encode(['language' => $language] + json_decode(file_get_contents($file), true)));
+        $this->repository->resetModules();
+    }
+
     private function fakeRunner(array $exitCodes, array|string|null $junit = ['tests' => 3, 'failures' => 0, 'errors' => 0, 'skipped' => 0], string $output = ''): void
     {
         Process::fake(function (PendingProcess $process) use ($exitCodes, $junit, $output) {

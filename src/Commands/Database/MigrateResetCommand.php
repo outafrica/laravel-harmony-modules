@@ -27,8 +27,6 @@ class MigrateResetCommand extends BaseCommand implements ConfirmableCommand
      */
     protected $description = 'Reset the modules migrations.';
 
-    protected bool $onlyPhp = true;
-
     /**
      * @param  string  $name
      */
@@ -36,6 +34,13 @@ class MigrateResetCommand extends BaseCommand implements ConfirmableCommand
     public function executeAction($name): void
     {
         $module = $this->getModuleModel($name);
+
+        if (! $module->isPhp()) {
+            // handle() already asked in production, so the companion must not ask again.
+            $this->runInCompanion($module, ['--force'], ['pretend', 'database', 'subpath']);
+
+            return;
+        }
 
         $migrator = new Migrator($module, $this->getLaravel(), $this->option('subpath'));
 

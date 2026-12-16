@@ -2,14 +2,13 @@
 package $GO_PACKAGE$
 
 import (
-	"context"
-
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
-	"go.laravel.com/db"
 	"go.laravel.com/routing"
-	"go.laravel.com/schema"
 	"go.laravel.com/web"
+
+	"modules/$GO_PACKAGE$/database/migrations"
+	"modules/$GO_PACKAGE$/database/seeders"
 )
 
 type Module struct{}
@@ -21,22 +20,13 @@ func (Module) Register(app *laravel.Registrar) error {
 	app.Web(func(route *routing.Router, _ *config.Config) {
 		route.Get("/$LOWER$", index)
 	})
-	app.Migrations(
-		db.Migration{
-			Name: "$MIGRATION$",
-			Run: func(ctx context.Context) error {
-				return schema.Create(ctx, "$TABLE$", func(table *schema.Blueprint) {
-					table.ID()
-					table.Timestamps()
-				})
-			},
-			// Down undoes Run, for php artisan module:migrate-rollback $NAME$.
-			Down: func(ctx context.Context) error { return schema.Drop(ctx, "$TABLE$") },
-		},
-	)
+	app.Migrations(migrations.All...)
 
 	return nil
 }
+
+// Seeders are the module's seeders, for php artisan module:seed $NAME$.
+func (Module) Seeders() []laravel.Seeder { return seeders.All }
 
 func index(r *web.Request) *web.Response {
 	return web.Text("$NAME$ works.")

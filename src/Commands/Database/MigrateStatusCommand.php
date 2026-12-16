@@ -4,10 +4,15 @@ namespace Nwidart\Modules\Commands\Database;
 
 use Illuminate\Database\Migrations\Migrator as LaravelMigrator;
 use Nwidart\Modules\Commands\BaseCommand;
+use Nwidart\Modules\Companion;
 use Nwidart\Modules\Contracts\RepositoryInterface;
+use Nwidart\Modules\Exceptions\CompanionNotConfigured;
 use Nwidart\Modules\Migrations\Migrator;
+use Nwidart\Modules\Module;
 use Nwidart\Modules\Traits\WritesJsonOutput;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
+use Symfony\Component\Console\Output\NullOutput;
 
 class MigrateStatusCommand extends BaseCommand
 {
@@ -26,8 +31,6 @@ class MigrateStatusCommand extends BaseCommand
      * @var string
      */
     protected $description = 'Status for all module migrations';
-
-    protected bool $onlyPhp = true;
 
     /**
      * @var RepositoryInterface
@@ -85,6 +88,12 @@ class MigrateStatusCommand extends BaseCommand
     {
         $module = $this->getModuleModel($name);
 
+        if (! $module->isPhp()) {
+            $this->companionStatus($module);
+
+            return;
+        }
+
         // the same paths module:migrate, module:migrate-rollback and module:migrate-reset use
         $paths = (new Migrator($module, $this->getLaravel()))->getPaths();
 
@@ -104,6 +113,52 @@ class MigrateStatusCommand extends BaseCommand
         ]) !== self::SUCCESS) {
             $this->markAsFailed();
         }
+    }
+
+    /**
+     * Show, or add to the JSON document, the status that a module's companion lists.
+     */
+    private function companionStatus(Module $module): void
+    {
+        if (! $this->inJsonMode()) {
+            $this->runInCompanion($module, [], ['database']);
+
+            return;
+        }
+
+        if ($this->option('database')) {
+            $this->components->error("Module [{$module->getName()}] is written in {$module->getLanguage()}, which does not support --database.");
+            $this->markAsFailed();
+
+            return;
+        }
+
+        try {
+            $companion = Companion::for($module->getLanguage());
+            // What the build prints would spoil the JSON document.
+            $errors = $this->output->getOutput() instanceof ConsoleOutputInterface ? $this->output->getOutput()->getErrorOutput() : new NullOutput;
+            $process = $companion->build($errors) === self::SUCCESS
+                ? $companion->process([(string) $this->getName(), $module->getName(), '--json', '--no-interaction'])
+                : null;
+        } catch (CompanionNotConfigured $exception) {
+            $this->components->error($exception->getMessage());
+            $this->markAsFailed();
+
+            return;
+        }
+
+        $process?->run();
+        $lines = $process?->isSuccessful() ? preg_split('/\R/', trim($process->getOutput())) : [];
+        $migrations = json_decode((string) end($lines), true);
+
+        if (! is_array($migrations)) {
+            $this->components->error("The {$module->getLanguage()} companion could not list the migrations of module [{$module->getName()}].");
+            $this->markAsFailed();
+
+            return;
+        }
+
+        $this->statuses[] = ['name' => $module->getName(), 'migrations' => $migrations];
     }
 
     #[\Override]

@@ -70,8 +70,68 @@ class ModuleMakeLanguageTest extends BaseTestCase
         $this->assertSame('go', $this->app[RepositoryInterface::class]->findOrFail('Blog')->getLanguage());
         $this->assertStringContainsString('module modules/blog', $this->read('Blog/go.mod'));
         $this->assertStringContainsString('package blog', $this->read('Blog/module.go'));
-        $this->assertMatchesRegularExpression('/Name: "\d{4}_\d\d_\d\d_\d{6}_create_blog_items_table"/', $this->read('Blog/module.go'));
-        $this->assertStringContainsString('Down:', $this->read('Blog/module.go'));
+        $this->assertStringContainsString('app.Migrations(migrations.All...)', $this->read('Blog/module.go'));
+        $this->assertStringContainsString('func (Module) Seeders() []laravel.Seeder { return seeders.All }', $this->read('Blog/module.go'));
+        $this->assertMatchesRegularExpression(
+            '/\{Name: "(\d{4}_\d\d_\d\d_\d{6}_create_blog_items_table)", Run: createBlogItemsTable, Down: createBlogItemsTableDown\},/',
+            $this->read('Blog/database/migrations/migrations.go'),
+        );
+        $migrations = glob(base_path('modules/Blog/database/migrations/*_create_blog_items_table.go'));
+        $this->assertCount(1, $migrations);
+        $this->assertStringContainsString('func createBlogItemsTableDown(ctx context.Context) error', file_get_contents($migrations[0]));
+        $this->assertStringContainsString('var All = []laravel.Seeder{}', $this->read('Blog/database/seeders/seeders.go'));
+    }
+
+    public function test_make_migration_writes_a_rust_migration()
+    {
+        $this->make('Payments', 'rust', ['--plain' => true]);
+
+        $this->assertSame(0, $this->artisan('module:make-migration', ['name' => 'add_reference_to_payments_table', 'module' => 'Payments']));
+        $this->assertSame(0, $this->artisan('module:make-migration', ['name' => 'backfill_references', 'module' => 'Payments']));
+
+        $alter = glob(base_path('modules/Payments/database/migrations/*_add_reference_to_payments_table.rs'));
+        $this->assertCount(1, $alter);
+        $this->assertStringContainsString('tx.schema().alter("payments", |_table| {}).await', file_get_contents($alter[0]));
+        $plain = glob(base_path('modules/Payments/database/migrations/*_backfill_references.rs'));
+        $this->assertStringContainsString('pub async fn down(_tx', file_get_contents($plain[0]));
+        $this->assertSame([], glob(base_path('modules/Payments/database/migrations/*.php')));
+    }
+
+    public function test_make_migration_writes_a_go_migration_and_lists_it()
+    {
+        $this->make('Blog', 'go');
+
+        $this->assertSame(0, $this->artisan('module:make-migration', ['name' => 'drop_comments_table', 'module' => 'Blog']));
+
+        $list = $this->read('Blog/database/migrations/migrations.go');
+        $this->assertMatchesRegularExpression('/create_blog_items_table.*\n.*Run: dropCommentsTable, Down: dropCommentsTableDown\},\n\}/', $list);
+        $drop = glob(base_path('modules/Blog/database/migrations/*_drop_comments_table.go'));
+        $this->assertStringContainsString('return schema.Drop(ctx, "comments")', file_get_contents($drop[0]));
+
+        // The same name again would be the same Go function.
+        $this->assertNotSame(0, $this->artisan('module:make-migration', ['name' => 'drop_comments_table', 'module' => 'Blog']));
+        $this->assertStringContainsString('already has a migration function dropCommentsTable', $this->printed());
+    }
+
+    public function test_make_migration_starts_the_migrations_package_of_a_go_module_without_one()
+    {
+        $this->make('Blog', 'go', ['--plain' => true]);
+
+        $this->assertSame(0, $this->artisan('module:make-migration', ['name' => 'create_posts_table', 'module' => 'Blog']));
+
+        $this->assertStringContainsString('Run: createPostsTable', $this->read('Blog/database/migrations/migrations.go'));
+        $this->assertStringContainsString('app.Migrations(migrations.All...)', $this->printed());
+    }
+
+    public function test_make_migration_refuses_what_it_cannot_write_in_another_language()
+    {
+        $this->make('Payments', 'rust', ['--plain' => true]);
+
+        $this->assertNotSame(0, $this->artisan('module:make-migration', ['name' => 'create_posts_table', 'module' => 'Payments', '--fields' => 'title:string']));
+        $this->assertStringContainsString('--fields', $this->printed());
+        $this->assertNotSame(0, $this->artisan('module:make-migration', ['name' => 'CreatePosts', 'module' => 'Payments']));
+        $this->assertStringContainsString('snake_case', $this->printed());
+        $this->assertSame([], glob(base_path('modules/Payments/database/migrations/*.rs')));
     }
 
     public function test_no_placeholder_is_left_in_any_file()
@@ -93,6 +153,7 @@ class ModuleMakeLanguageTest extends BaseTestCase
         // The macro reads this folder, so git has to keep it.
         $this->assertFileExists(base_path('modules/Payments/database/migrations/.gitkeep'));
         $this->assertStringNotContainsString('Migration', $this->read('Blog/module.go'));
+        $this->assertDirectoryDoesNotExist(base_path('modules/Blog/database'));
     }
 
     public function test_the_companion_holds_every_module_of_its_language()

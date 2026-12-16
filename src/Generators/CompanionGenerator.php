@@ -9,6 +9,7 @@ use Nwidart\Modules\Contracts\RepositoryInterface;
 use Nwidart\Modules\Exceptions\CompanionNotConfigured;
 use Nwidart\Modules\Module;
 use Nwidart\Modules\Support\GeneratorRun;
+use Nwidart\Modules\Support\Migrations\NameParser;
 use Nwidart\Modules\Support\SharedLogin;
 use Nwidart\Modules\Support\Stub;
 
@@ -75,11 +76,15 @@ class CompanionGenerator
                 'Cargo.toml' => 'rust/cargo',
                 'build.rs' => 'rust/build',
                 'src/lib.rs' => $plain ? 'rust/lib-plain' : 'rust/lib',
-                ...($plain ? [] : ["database/migrations/{$migration}.rs" => 'rust/migration']),
+                ...($plain ? [] : [
+                    "database/migrations/{$migration}.rs" => 'rust/migration',
+                    'database/seeders/mod.rs' => 'rust/seeders',
+                ]),
             ],
             default => [
                 'go.mod' => 'go/mod',
                 'module.go' => $plain ? 'go/module-plain' : 'go/module',
+                ...($plain ? [] : ['database/seeders/seeders.go' => 'go/seeders']),
             ],
         };
 
@@ -87,9 +92,78 @@ class CompanionGenerator
             $this->write("{$path}/{$file}", (string) new Stub("/{$stub}.stub", $replaces));
         }
 
+        if ($this->language === 'go' && ! $plain) {
+            $this->migration($name, $path, "create_{$table}_table", $migration);
+        }
+
         if ($this->language === 'rust' && $plain) {
             $this->write("{$path}/database/migrations/.gitkeep", '');
         }
+    }
+
+    /**
+     * Write a migration into a module, from its name: create_posts_table creates the
+     * table, add_slug_to_posts_table changes it, drop_posts_table drops it, and any
+     * other name gets an empty migration. A Go module's migrations package lists it
+     * in All. Returns a note for the developer, or null.
+     *
+     * @throws \InvalidArgumentException When the migration cannot be written.
+     */
+    public function migration(string $module, string $path, string $name, ?string $file = null): ?string
+    {
+        if (preg_match('/^[a-z][a-z0-9_]*$/', $name) !== 1) {
+            throw new \InvalidArgumentException("The migration name [{$name}] must be snake_case, such as create_posts_table.");
+        }
+
+        $file ??= date('Y_m_d_His').'_'.$name;
+        $parser = new NameParser($name);
+        $kind = match (true) {
+            $parser->getTableName() === null => 'plain',
+            $parser->isCreate() => 'create',
+            $parser->isAdd(), $parser->isDelete() => 'alter',
+            $parser->isDrop() => 'drop',
+            default => 'plain',
+        };
+        $folder = "{$path}/database/migrations";
+        $replaces = ['name' => $module, 'table' => (string) $parser->getTableName(), 'function' => Str::camel($name)];
+
+        if ($this->language === 'rust') {
+            $stub = $kind === 'create' ? 'rust/migration' : "rust/migration-{$kind}";
+            $this->write("{$folder}/{$file}.rs", (string) new Stub("/{$stub}.stub", $replaces));
+
+            return null;
+        }
+
+        $function = $replaces['function'];
+        foreach ($this->files->glob("{$folder}/*.go") as $existing) {
+            if (str_contains($this->files->get($existing), "func {$function}(")) {
+                throw new \InvalidArgumentException("The module [{$module}] already has a migration function {$function}, in ".basename($existing).'. Give the migration another name.');
+            }
+        }
+
+        $entry = "\t{Name: \"{$file}\", Run: {$function}, Down: {$function}Down},\n";
+        $list = "{$folder}/migrations.go";
+        $note = null;
+
+        if (! $this->files->exists($list)) {
+            $contents = (string) new Stub('/go/migrations.stub', ['name' => $module, 'entry' => $entry]);
+            $note = "Add app.Migrations(migrations.All...) to the Register method in module.go, with the import \"modules/{$this->goPackage($module)}/database/migrations\", so that the module's migrations run.";
+        } else {
+            $contents = $this->files->get($list);
+            $start = strpos($contents, 'var All = []db.Migration{');
+            $end = $start === false ? false : strpos($contents, "\n}", $start);
+
+            if ($end === false) {
+                throw new \InvalidArgumentException("{$list} has no var All = []db.Migration{...} to add the migration to.");
+            }
+
+            $contents = substr_replace($contents, "\n".rtrim($entry, "\n"), $end, 0);
+        }
+
+        $this->write("{$folder}/{$file}.go", (string) new Stub("/go/migration-{$kind}.stub", $replaces));
+        $this->write($list, $contents);
+
+        return $note;
     }
 
     /**

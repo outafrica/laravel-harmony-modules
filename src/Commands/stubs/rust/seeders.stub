@@ -1,0 +1,9 @@
+//! The $NAME$ module's seeders: the `#[seeder]` functions of its crate. `php artisan module:seed $NAME$`
+//! runs the default one, and `--class` names another.
+
+use laravel::db::seeder;
+
+#[seeder(default)]
+pub async fn $LOWER$_database_seeder() -> laravel::Result<()> {
+    Ok(())
+}
