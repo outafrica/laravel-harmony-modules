@@ -1,7 +1,8 @@
 #!/bin/bash
 # Checks the shared login of laravel-harmony, with the companions that module:make generates. It runs
-# laravel-harmony's own tests: logins, logouts, "remember me", API tokens and attacks, in every pair of
-# languages. Their PHP app gets this package, and its Rust and Go modules move into generated ones.
+# laravel-harmony's own tests: logins, logouts, "remember me", API tokens, attacks and rolling back
+# modules by name, in every pair of languages. Their PHP app gets this package, and its Rust and Go
+# modules move into generated ones.
 #
 #   e2e/login.sh                          SQLite
 #   e2e/login.sh mysql pgsql-uuid redis   See databases.sh in laravel-harmony/e2e for the names
@@ -34,7 +35,12 @@ cp .env.example .env
 quietly composer require --no-interaction "outafrica/laravel-harmony-modules:@dev"
 quietly php artisan key:generate
 quietly php artisan vendor:publish --tag=config --provider='Nwidart\Modules\LaravelModulesServiceProvider'
-sed -i.bak "s|'environment' => \[\]|'environment' => ['CARGO_TARGET_DIR' => env('CARGO_TARGET_DIR'), 'CARGO_PROFILE_DEV_DEBUG' => 'false']|" config/modules.php
+sed -i.bak "s|'environment' => \[\]|'environment' => ['CARGO_TARGET_DIR' => env('CARGO_TARGET_DIR'), 'CARGO_PROFILE_DEV_DEBUG' => 'false', 'PROHIBIT_DESTRUCTIVE_COMMANDS' => env('PROHIBIT_DESTRUCTIVE_COMMANDS')]|" config/modules.php
+# rollback.php sets these for each command: E2E_ENV=production, and PROHIBIT_DESTRUCTIVE_COMMANDS for every language.
+sed -i.bak "s|'env' => env('APP_ENV', 'production')|'env' => env('E2E_ENV') ?: env('APP_ENV', 'production')|" config/app.php
+perl -pi -e 's/^(\s*)DB::prohibitDestructiveCommands\((.*)\);$/$&\n$1\\Nwidart\\Modules\\Facades\\Module::prohibitDestructiveCommands($2);/' app/Providers/AppServiceProvider.php
+# Their stand-ins for module:migrate and module:migrate-rollback. This package has the real ones.
+printf '<?php\n' > routes/console.php
 
 # As when an app installs laravel-harmony later: module:companion connects what is there already.
 mv vendor/outafrica/laravel-harmony/rust "$work/rust" && mv vendor/outafrica/laravel-harmony/go "$work/go"
@@ -63,6 +69,15 @@ tokio = { version = "1", features = ["time"] }
 TOML
 rm Modules/Blog/module.go
 cp "$work/old/Modules/Blog/blog.go" Modules/Blog/
+# Their second module in each language, whose migrations run before and after the first one's.
+quietly php artisan module:make Refunds --lang=rust --plain --no-interaction
+quietly php artisan module:make Comments --lang=go --plain --no-interaction
+cp "$work/old/Modules/Refunds/database/migrations/"* Modules/Refunds/database/migrations/
+sed 's|laravel::db::migrations!|laravel_harmony_modules::migrations!|; s|app.migrations().add(migrations());|migrations().register(app);|' "$work/old/Modules/Refunds/src/lib.rs" > Modules/Refunds/src/lib.rs
+rm Modules/Comments/module.go
+cp "$work/old/Modules/Comments/comments.go" Modules/Comments/
+# The Go companion honours PROHIBIT_DESTRUCTIVE_COMMANDS, as theirs does. An app changes this file as it likes.
+cp "$e2e/login/main.go" Modules/.runtime/go/main.go
 
 # Their scripts prepare and serve the app. These do it as the README of this package says.
 cat > ../setup.sh <<'SH'
@@ -73,12 +88,24 @@ cd "$(dirname "$0")/app"
 touch database/database.sqlite
 [ -f storage/oauth-private.key ] || php artisan passport:keys -q
 php artisan migrate:fresh --seed --force -q
-php artisan module:migrate Payments --force
-php artisan module:migrate Blog --force
+# Every module of a language in one batch, which rollback.php needs.
+../serve.sh exec rust migrate --force
+../serve.sh exec go migrate --force
 SH
 cat > ../serve.sh <<'SH'
 #!/bin/bash
 cd "$(dirname "$0")/app"
+# "serve.sh exec rust migrate --force" runs a command in a companion as the app does, with no one to answer.
+if [ "$1" = exec ]; then
+    shift
+    export APP_ENV=${E2E_ENV:-local}
+    exec php -r '
+        require "vendor/autoload.php";
+        (require "bootstrap/app.php")->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        $input = new Symfony\Component\Console\Input\ArrayInput([]);
+        $input->setInteractive(false);
+        exit(Nwidart\Modules\Companion::for($argv[1])->run(array_slice($argv, 2), $input, new Symfony\Component\Console\Output\ConsoleOutput));' -- "$@"
+fi
 php artisan module:serve & modules=$!
 cd public
 PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8700 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php & app=$!
@@ -88,9 +115,11 @@ wait
 SH
 # forward.py has its own copy here, which run.sh uses.
 printf '#!/bin/bash\necho "ok    see run.sh"\n' > ../forward.py
-# rollback.php needs their modules and their serve.sh exec, which this app hasn't got. check.php tests
-# rolling back here.
-printf '#!/bin/bash\necho "ok    see check.php"\n' > ../rollback.php
+# Their stand-in says "no module" for a module that doesn't exist, and this package "does not exist".
+sed -i.bak "s|'no module'|'does not exist'|" ../rollback.php
+# Laravel Rust 0.3.0 can't prohibit its own migrate:fresh. Their Rust companion gets that from a branch of
+# Laravel Rust, which this package doesn't build with, so that check runs for Go only.
+perl -0pi -e 's/(    \[\$output, \$status\] = in\(\$language, \[.migrate:fresh.*?\n    check\(.*?\n)/    if (\$language === "go") {\n$1    }\n/s' ../rollback.php
 export SANCTUM_EXPIRATION=600 # As in their serve.sh
 ../databases.sh "${@:-sqlite}"
 (cd Modules/.runtime/rust && cargo fmt --check -p companion && cargo clippy -q -- -D warnings)
