@@ -140,18 +140,62 @@ class Migrator
      */
     public function getPaths(): array
     {
-        $modulePath = rtrim($this->module->getPath(), '/\\');
+        $modulePath = $this->module->getPath();
+        $realModulePath = realpath($modulePath);
 
         // Migrator::paths() is documented as string[], but Migrator::path() stores any value it is given.
         /** @var array<int, mixed> $paths */
         $paths = $this->laravelMigrator()->paths();
 
+        // Compared without "..", so a path written from inside the module that leads out of it (such as
+        // __DIR__.'/../../../../database/migrations' in a module provider) is not taken for the module's own.
+        // A module folder reached through a symlink also has the paths that its providers register with
+        // __DIR__, which gives the real folder.
         $registered = array_filter(
             $paths,
-            fn ($path) => is_string($path) && Str::startsWith($path, [$modulePath.'/', $modulePath.DIRECTORY_SEPARATOR])
+            fn ($path) => is_string($path) && (
+                self::isInside($path, $modulePath)
+                || ($realModulePath !== false && self::isInside($path, $realModulePath))
+            )
         );
 
         return array_values(array_unique([$this->getPath(), ...$registered]));
+    }
+
+    /**
+     * Whether the path is inside the folder, once "." and ".." are taken out of both.
+     */
+    private static function isInside(string $path, string $folder): bool
+    {
+        $folder = self::normalize($folder);
+
+        return $folder !== '' && Str::startsWith(self::normalize($path), $folder.'/');
+    }
+
+    /**
+     * The path with "/" between its parts, and without "." and "..". The file system is not read.
+     */
+    private static function normalize(string $path): string
+    {
+        $path = str_replace('\\', '/', $path);
+        $root = preg_match('~^([A-Za-z]:)?/+~', $path, $match) ? rtrim($match[0], '/').'/' : '';
+        $parts = [];
+
+        foreach (explode('/', substr($path, strlen($match[0] ?? ''))) as $part) {
+            if ($part === '' || $part === '.') {
+                continue;
+            }
+
+            if ($part !== '..') {
+                $parts[] = $part;
+            } elseif ($parts !== [] && end($parts) !== '..') {
+                array_pop($parts);
+            } elseif ($root === '') {
+                $parts[] = '..';
+            }
+        }
+
+        return rtrim($root.implode('/', $parts), '/');
     }
 
     /**

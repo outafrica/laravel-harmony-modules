@@ -134,6 +134,50 @@ class MigratorTest extends BaseTestCase
         $this->assertSame([$configured, $extra, $file], $this->migrator()->getPaths());
     }
 
+    public function test_get_paths_leaves_out_registered_paths_that_leave_the_module_through_dot_dot()
+    {
+        $configured = base_path('modules/Blog/database/migrations');
+        $providers = base_path('modules/Blog/app/Providers');
+        $outside = $providers.'/../../../../database/migrations/2020_01_01_000000_create_users_table.php';
+        $sibling = $providers.'/../../../BlogExtra/database/migrations';
+        $inside = $providers.'/../../database/other';
+        $windows = str_replace('/', '\\', $providers).'\\..\\..\\..\\..\\database\\migrations';
+
+        foreach ([$outside, $sibling, $inside, $windows] as $path) {
+            $this->app['migrator']->path($path);
+        }
+
+        $this->assertSame([$configured, $inside], $this->migrator()->getPaths());
+    }
+
+    public function test_get_paths_finds_the_registered_paths_of_a_module_folder_reached_through_a_symlink()
+    {
+        if (! function_exists('symlink') || PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('Needs symlinks.');
+        }
+
+        $files = $this->app['files'];
+        $real = base_path('linked-modules/Linked');
+        $files->ensureDirectoryExists($real.'/database/migrations');
+        $files->put($real.'/module.json', json_encode(['name' => 'Linked', 'alias' => 'linked', 'providers' => []]));
+        symlink($real, base_path('modules/Linked'));
+
+        try {
+            $this->repository->resetModules();
+            // A provider's __DIR__ gives the real folder, not the symlink.
+            $this->app['migrator']->path($real.'/database/extra');
+            $this->app['migrator']->path(base_path('linked-modules/Other/database/migrations'));
+
+            $migrator = new Migrator($this->repository->find('Linked'), $this->app);
+
+            $this->assertSame([base_path('modules/Linked/database/migrations'), $real.'/database/extra'], $migrator->getPaths());
+        } finally {
+            unlink(base_path('modules/Linked'));
+            $files->deleteDirectory(base_path('linked-modules'));
+            $this->repository->resetModules();
+        }
+    }
+
     private function migrator(): Migrator
     {
         return new Migrator($this->repository->find('Blog'), $this->app);
