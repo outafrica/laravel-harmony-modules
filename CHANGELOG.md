@@ -12,6 +12,7 @@ Built from nWidart/laravel-modules 13.6.1, which this package takes the place of
 - Writes migrations for modules in Rust and Go with `module:make-migration`. A Go module made now lists its migrations in a `database/migrations` package, and its seeders in `database/seeders`
 - Runs a Rust or Go module's tests with `cargo test` or `go test` in `module:test`
 - Accepts an optional `down` in Rust migrations
+- Builds with a Laravel Rust whose migrations have a `down`, and gives Laravel the module's `down` too, so its own `migrate:rollback` can undo a module's migrations
 - Connects the shared login of laravel-harmony with `module:companion`
 - Adds `language` and `routes.prefix` to `module.json`
 - Fixes `module:migrate-rollback` and the other module migration commands taking a migration path registered with `..` for the module's own when it leads out of the module folder, which rolled back the app's own migrations; also finds the paths of a module folder reached through a symlink

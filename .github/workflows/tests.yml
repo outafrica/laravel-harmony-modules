@@ -91,6 +91,16 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo install cargo-audit --version 0.23.0 --locked && cargo audit
+      # The Laravel Rust with down (laravel/rust-framework doesn't have it yet). Last, since it changes Cargo.lock.
+      - name: Test with the Laravel Rust that has down
+        run: |
+          cat > "$RUNNER_TEMP/down.toml" <<'TOML'
+          [patch.crates-io]
+          laravel-rust = { git = "https://github.com/outafrica/rust-framework", branch = "0.3-down" }
+          laravel-rust-database = { git = "https://github.com/outafrica/rust-framework", branch = "0.3-down" }
+          TOML
+          cargo clippy --workspace --all-targets --config "$RUNNER_TEMP/down.toml" -- -D warnings
+          cargo test --workspace --config "$RUNNER_TEMP/down.toml"
 
   # New Laravel apps, with modules that module:make creates. They get the newest framework releases.
   modules:
