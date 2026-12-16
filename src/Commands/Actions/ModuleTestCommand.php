@@ -23,6 +23,8 @@ class ModuleTestCommand extends BaseCommand
 
     public const RUNNER_PHPUNIT = 'phpunit';
 
+    private const RUST_DRIVERS = 'laravel-rust/database-sqlite,laravel-rust/database-mysql,laravel-rust/database-postgres';
+
     /**
      * The console command name.
      *
@@ -139,7 +141,9 @@ class ModuleTestCommand extends BaseCommand
     {
         $filter = is_string($filter = $this->option('filter')) && $filter !== '' ? $filter : null;
         $command = $module->getLanguage() === 'rust'
-            ? ['cargo', 'test', ...($filter === null ? [] : [$filter])]
+            // The database drivers that the companion turns on: Laravel Rust doesn't build without one, and the
+            // same features let the module reuse the companion's build.
+            ? ['cargo', 'test', '--features', self::RUST_DRIVERS, ...($filter === null ? [] : [$filter])]
             // The companion builds a Go module, so the module has no go.sum of its own until this writes one.
             : ['go', 'test', '-mod=mod', ...($filter === null ? [] : ['-run', $filter]), './...'];
         $environment = [];

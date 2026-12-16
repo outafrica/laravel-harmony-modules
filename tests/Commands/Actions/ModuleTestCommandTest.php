@@ -346,7 +346,8 @@ class ModuleTestCommandTest extends BaseTestCase
     public static function languages(): array
     {
         return [
-            'rust' => ['rust', ['cargo', 'test'], ['cargo', 'test', 'checkout']],
+            // The database drivers that the companion turns on, without which Laravel Rust doesn't build.
+            'rust' => ['rust', ['cargo', 'test', '--features', 'laravel-rust/database-sqlite,laravel-rust/database-mysql,laravel-rust/database-postgres'], ['cargo', 'test', '--features', 'laravel-rust/database-sqlite,laravel-rust/database-mysql,laravel-rust/database-postgres', 'checkout']],
             // -mod=mod: a module has no go.sum of its own, since the companion builds it.
             'go' => ['go', ['go', 'test', '-mod=mod', './...'], ['go', 'test', '-mod=mod', '-run', 'checkout', './...']],
         ];
