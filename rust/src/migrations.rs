@@ -14,6 +14,31 @@ thread_local! {
     static REGISTERED: RefCell<Migrations> = RefCell::default();
 }
 
+/// Laravel's own record of a migration. Laravel Rust 0.3.0 takes a name and a step; a Laravel Rust with
+/// `down` also takes the step that undoes it, and then Laravel's own `migrate:rollback` can undo it too.
+fn new_migration<Arguments, New: NewMigration<Arguments>>(new: New, migration: &Migration) -> laravel::db::__Migration {
+    new.call(migration.name, migration.step, migration.down)
+}
+
+/// `laravel::db::__Migration::__new`, with either of the two signatures. `Arguments` tells the two apart.
+trait NewMigration<Arguments> {
+    fn call(self, name: &'static str, step: Step, down: Option<Step>) -> laravel::db::__Migration;
+}
+
+impl<New: FnOnce(&'static str, Step) -> laravel::db::__Migration> NewMigration<(&'static str, Step)> for New {
+    fn call(self, name: &'static str, step: Step, _down: Option<Step>) -> laravel::db::__Migration {
+        self(name, step)
+    }
+}
+
+impl<New: FnOnce(&'static str, Step, Option<Step>) -> laravel::db::__Migration>
+    NewMigration<(&'static str, Step, Option<Step>)> for New
+{
+    fn call(self, name: &'static str, step: Step, down: Option<Step>) -> laravel::db::__Migration {
+        self(name, step, down)
+    }
+}
+
 /// A module's migrations, from [`migrations!`](crate::migrations!).
 #[derive(Clone, Debug, Default)]
 pub struct Migrations {
@@ -27,7 +52,7 @@ impl Migrations {
     pub fn __new(build: u64, unit_tests: bool, migrations: Vec<Migration>) -> Self {
         let laravel = migrations
             .iter()
-            .map(|migration| laravel::db::__Migration::__new(migration.name, migration.step))
+            .map(|migration| new_migration(laravel::db::__Migration::__new, migration))
             .collect();
         Self {
             laravel: laravel::db::Migrations::__new(build, unit_tests, laravel),
