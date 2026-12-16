@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (2026-12-16)
 
 Built from nWidart/laravel-modules 13.6.1, which this package takes the place of.
 
