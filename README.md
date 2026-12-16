@@ -2,7 +2,7 @@
 
 Split a Laravel app into modules, and write each one in PHP, Rust or Go.
 
-This package is built from [nWidart/laravel-modules](https://github.com/nWidart/laravel-modules) 13.6.1 by Nicolas Widart, under the MIT licence. It is a separate project: nWidart doesn't maintain it, so please don't send them questions about it. It is not released yet.
+This package is built from [nWidart/laravel-modules](https://github.com/nWidart/laravel-modules) 13.6.1 by Nicolas Widart, under the MIT licence. It is a separate project: nWidart doesn't maintain it, so please don't send them questions about it.
 
 It takes the place of `nwidart/laravel-modules`. The PHP classes keep their `Nwidart\Modules` namespace, so existing modules run unchanged.
 
