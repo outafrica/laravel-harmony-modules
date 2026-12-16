@@ -156,7 +156,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: outafrica/laravel-harmony
-          ref: 1a31eb2585db1fb003910db86a917061467109ee48ff4a9fb37aa049849839f4 # The branch modules-package
+          ref: main
           path: laravel-harmony
           persist-credentials: false
       - *php
