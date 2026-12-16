@@ -289,3 +289,72 @@ async fn a_module_with_laravels_macro_or_an_unknown_one_is_an_error() -> laravel
     assert!(tables(&app).await?.contains(&"plain".to_owned()));
     Ok(())
 }
+
+#[tokio::test]
+async fn a_reset_undoes_every_batch_of_one_module_and_leaves_the_others() -> laravel::Result<()> {
+    let app = application("testing", modules());
+    app.command("module:migrate Comments").await.assert_successful();
+    app.command("module:migrate Blog").await.assert_successful();
+    app.command("module:migrate-rollback Comments --step=1")
+        .await
+        .assert_successful();
+    app.command("module:migrate Comments").await.assert_successful();
+    assert_eq!(recorded(&app).await?, ran(&[(COMMENTS, 1), (POSTS, 2), (VOTES, 3)]));
+
+    app.command("module:migrate-reset Comments")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("2 migrations rolled back.");
+    assert_eq!(recorded(&app).await?, ran(&[(POSTS, 2)]));
+    assert_eq!(tables(&app).await?, ["migrations", "posts"]);
+
+    app.command("module:migrate-reset Comments")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("No migrations to roll back.");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_prohibited_reset_never_runs() -> laravel::Result<()> {
+    let app = application("production", modules().prohibit_destructive_commands(true));
+    app.command("module:migrate Blog --force").await.assert_successful();
+
+    app.command("module:migrate-reset Blog --force")
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("This command is prohibited from running in this environment.");
+    assert_eq!(recorded(&app).await?, ran(&[(POSTS, 1)]));
+    Ok(())
+}
+
+#[tokio::test]
+async fn status_lists_one_modules_migrations() -> laravel::Result<()> {
+    let app = application("testing", modules());
+    app.command("module:migrate-status Comments")
+        .await
+        .assert_successful()
+        .assert_output_contains(COMMENTS)
+        .assert_output_contains("pending");
+
+    app.command("migrate").await.assert_successful();
+    app.command("module:migrate-rollback Comments --step=1")
+        .await
+        .assert_successful();
+    let status = app.command("module:migrate-status Comments").await;
+    status
+        .assert_successful()
+        .assert_output_contains(COMMENTS)
+        .assert_output_contains(VOTES)
+        .assert_output_contains("ran")
+        .assert_output_contains("pending")
+        .assert_output_missing(POSTS);
+
+    app.command("module:migrate-status Comments --json")
+        .await
+        .assert_successful()
+        .assert_output_contains(&format!(
+            r#"[{{"name":"{COMMENTS}","ran":true,"batch":1}},{{"name":"{VOTES}","ran":false,"batch":null}}]"#
+        ));
+    Ok(())
+}

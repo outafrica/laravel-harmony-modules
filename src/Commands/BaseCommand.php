@@ -36,11 +36,6 @@ abstract class BaseCommand extends Command implements PromptsForMissingInput
     private bool $hasFailures = false;
 
     /**
-     * Whether the command only works on modules written in PHP.
-     */
-    protected bool $onlyPhp = false;
-
-    /**
      * Create a new console command instance.
      *
      * @return void
@@ -162,11 +157,6 @@ abstract class BaseCommand extends Command implements PromptsForMissingInput
         $modules = (array) $this->argument('module');
 
         foreach ($modules as $module) {
-            if ($this->onlyPhp && ! $this->getModuleModel($module)->isPhp()) {
-                $this->refuse($module);
-
-                continue;
-            }
 
             $result = $this->executeAction($module);
 
@@ -174,24 +164,6 @@ abstract class BaseCommand extends Command implements PromptsForMissingInput
                 $this->markAsFailed();
             }
         }
-    }
-
-    /**
-     * Say that the command cannot run on a module in another language. With --all it is only passed over.
-     */
-    private function refuse(string $module): void
-    {
-        $language = $this->getModuleModel($module)->getLanguage();
-        $message = "Module [{$module}] is written in {$language}, which {$this->getName()} does not support.";
-
-        if ($this->option(strtolower(self::ALL))) {
-            $this->components->warn($message);
-
-            return;
-        }
-
-        $this->components->error($message);
-        $this->markAsFailed();
     }
 
     /**

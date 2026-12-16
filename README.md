@@ -28,9 +28,23 @@ php artisan module:migrate Payments
 php artisan module:migrate-rollback Payments --step=1
 ```
 
+```bash
+php artisan module:make-migration add_reference_to_payments_table Payments
+```
+
+```bash
+php artisan module:seed Blog --class=posts
+```
+
+```bash
+php artisan module:test Payments
+```
+
+A Rust module's migrations are files in `database/migrations`, each with a `migrate` and a `down` function. Its seeders are the `#[seeder]` functions in its crate: `module:seed` runs the one marked `#[seeder(default)]`, and `--class` names another. A Go module's migrations are listed in `All`, in its `database/migrations` package, and `module:make-migration` adds each new one there. Its seeders are what its `Seeders()` method returns, which is `All` in its `database/seeders` package. `module:seed` runs them all, in order, in one transaction. Since a module's seeders can't use `laravel.CallSeeder`, one seeder runs another by calling its `Run` function. `module:test` runs `cargo test` or `go test -mod=mod ./...` in the module's folder.
+
 You need [Rust](https://rustup.rs) 1.99 or [Go](https://go.dev/dl/) 1.27. The first command in a companion takes a few minutes, because it downloads and compiles the framework.
 
-**What works so far:** web requests, making and deleting a module, `module:migrate` and `module:migrate-rollback`. Other commands, such as `module:migrate-status`, stop with a message.
+**What works so far:** web requests, making and deleting a module, `module:migrate`, `module:migrate-rollback`, `module:migrate-reset`, `module:migrate-refresh`, `module:migrate-status`, `module:make-migration`, `module:seed` and `module:test`. Their options for another database connection, `--database`, `--pretend` and `--subpath`, stop with a message, as do `--fields` and `--plain` on `module:make-migration`. The other `module:make-*` commands write PHP, so they stop with a message for a module in Rust or Go.
 
 ### Web requests
 

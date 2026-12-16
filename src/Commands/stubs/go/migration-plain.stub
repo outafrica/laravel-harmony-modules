@@ -1,0 +1,12 @@
+package migrations
+
+import "context"
+
+func $FUNCTION$(context.Context) error {
+	return nil
+}
+
+// $FUNCTION$Down undoes $FUNCTION$, for php artisan module:migrate-rollback $NAME$.
+func $FUNCTION$Down(context.Context) error {
+	return nil
+}

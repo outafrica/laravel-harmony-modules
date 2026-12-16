@@ -8,6 +8,7 @@ use Dotenv\Store\StoreBuilder;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 use Nwidart\Modules\Commands\BaseCommand;
+use Nwidart\Modules\Module;
 use Nwidart\Modules\Traits\WritesJsonOutput;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -21,6 +22,8 @@ class ModuleTestCommand extends BaseCommand
     public const RUNNER_PEST = 'pest';
 
     public const RUNNER_PHPUNIT = 'phpunit';
+
+    private const RUST_DRIVERS = 'laravel-rust/database-sqlite,laravel-rust/database-mysql,laravel-rust/database-postgres';
 
     /**
      * The console command name.
@@ -77,6 +80,11 @@ class ModuleTestCommand extends BaseCommand
     public function executeAction($name): int
     {
         $module = $this->getModuleModel($name);
+
+        if (! $module->isPhp()) {
+            return $this->runOwnTests($module);
+        }
+
         $folder = $module->getPath().DIRECTORY_SEPARATOR.'tests';
 
         if (! is_dir($folder)) {
@@ -118,6 +126,47 @@ class ModuleTestCommand extends BaseCommand
             'name' => $module->getName(),
             'ran' => true,
             ...$counts,
+            'exit_code' => $exitCode,
+        ];
+
+        return $exitCode;
+    }
+
+    /**
+     * Run the tests of a module in another language with that language's own tool, in the
+     * module's folder: cargo test, or go test. A Rust module builds into its companion's
+     * target folder, which already holds what the module depends on.
+     */
+    private function runOwnTests(Module $module): int
+    {
+        $filter = is_string($filter = $this->option('filter')) && $filter !== '' ? $filter : null;
+        $command = $module->getLanguage() === 'rust'
+            // The database drivers that the companion turns on: Laravel Rust doesn't build without one, and the
+            // same features let the module reuse the companion's build.
+            ? ['cargo', 'test', '--features', self::RUST_DRIVERS, ...($filter === null ? [] : [$filter])]
+            // The companion builds a Go module, so the module has no go.sum of its own until this writes one.
+            : ['go', 'test', '-mod=mod', ...($filter === null ? [] : ['-run', $filter]), './...'];
+        $environment = [];
+
+        if ($module->getLanguage() === 'rust' && getenv('CARGO_TARGET_DIR') === false && is_string($companion = config('modules.companions.rust.path'))) {
+            $environment['CARGO_TARGET_DIR'] = rtrim($companion, '/').'/target';
+        }
+
+        $exitCode = (int) Process::path($module->getPath())
+            ->forever()
+            ->env($environment)
+            ->start($command)
+            ->wait(function (string $type, string $buffer) {
+                $this->output->write($buffer, false, OutputInterface::OUTPUT_RAW);
+            })
+            ->exitCode();
+
+        $this->results[] = [
+            'name' => $module->getName(),
+            'ran' => true,
+            'passed' => null,
+            'failed' => null,
+            'skipped' => null,
             'exit_code' => $exitCode,
         ];
 

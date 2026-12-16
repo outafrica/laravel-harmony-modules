@@ -2,7 +2,11 @@
 
 namespace Nwidart\Modules\Commands\Make;
 
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Str;
+use Nwidart\Modules\Exceptions\ModuleNotFoundException;
+use Nwidart\Modules\Generators\CompanionGenerator;
+use Nwidart\Modules\Module;
 use Nwidart\Modules\Support\Config\GenerateConfigReader;
 use Nwidart\Modules\Support\Migrations\NameParser;
 use Nwidart\Modules\Support\Migrations\SchemaParser;
@@ -30,6 +34,59 @@ class MigrationMakeCommand extends GeneratorCommand
      * @var string
      */
     protected $description = 'Create a new migration for the specified module.';
+
+    /**
+     * Write the migration. A module in Rust or Go gets one in its own language.
+     */
+    #[\Override]
+    public function handle(): int
+    {
+        $this->components->info('Creating migration...');
+        $module = $this->otherLanguageModule();
+
+        if ($module === null) {
+            return parent::handle() === E_ERROR ? E_ERROR : self::SUCCESS;
+        }
+
+        if ($this->option('fields') || $this->option('plain')) {
+            $this->reportError("Module [{$module->getName()}] is written in {$module->getLanguage()}, which does not support --fields or --plain. Edit the migration after it is written.");
+
+            return E_ERROR;
+        }
+
+        try {
+            $note = (new CompanionGenerator($module->getLanguage(), $this->laravel->make(Filesystem::class)))
+                ->migration($module->getName(), $module->getPath(), (string) $this->argument('name'));
+        } catch (\InvalidArgumentException $exception) {
+            $this->reportError($exception->getMessage());
+
+            return E_ERROR;
+        }
+
+        if ($note !== null) {
+            $this->components->warn($note);
+        }
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * The module that the migration is for, when it is written in another language.
+     */
+    private function otherLanguageModule(): ?Module
+    {
+        $name = $this->argument('module');
+
+        try {
+            $module = is_string($name) && $name !== ''
+                ? $this->moduleRepository()->find($name)
+                : $this->moduleRepository()->findOrFail($this->moduleRepository()->getUsedNow());
+        } catch (ModuleNotFoundException) {
+            return null;
+        }
+
+        return $module instanceof Module && ! $module->isPhp() ? $module : null;
+    }
 
     /**
      * Get the console command arguments.
@@ -173,26 +230,6 @@ class MigrationMakeCommand extends GeneratorCommand
     public function getClass()
     {
         return $this->getClassName();
-    }
-
-    /**
-     * Run the command.
-     */
-    #[\Override]
-    public function handle(): int
-    {
-
-        $this->components->info('Creating migration...');
-
-        if (parent::handle() === E_ERROR) {
-            return E_ERROR;
-        }
-
-        if (app()->environment() === 'testing') {
-            return 0;
-        }
-
-        return 0;
     }
 
     /**

@@ -120,6 +120,47 @@ impl Migrations {
         Ok(undo.len())
     }
 
+    /// Undoes every one of these migrations that has run, latest first, whatever its batch, and
+    /// returns how many it undid. Calls `starting` with the name of each one first.
+    ///
+    /// # Errors
+    ///
+    /// As [`rollback`](Self::rollback).
+    pub async fn reset(&self, connection: &Connection, starting: impl FnMut(&str)) -> laravel::Result<usize> {
+        let ran = ran(connection).await?;
+        let own = ran.iter().filter(|(name, _)| self.has(name)).count();
+        match NonZeroUsize::new(own) {
+            Some(steps) => self.rollback(connection, Some(steps), starting).await,
+            None => Ok(0),
+        }
+    }
+
+    /// Each of these migrations by name, with the batch it ran in, or `None` when it is pending.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the `migrations` table can't be read.
+    pub async fn status(&self, connection: &Connection) -> laravel::Result<Vec<(&'static str, Option<i64>)>> {
+        let ran = ran(connection).await?;
+        let mut status: Vec<_> = self
+            .migrations
+            .iter()
+            .map(|migration| {
+                let batch = ran
+                    .iter()
+                    .find(|(name, _)| name == migration.name)
+                    .map(|(_, batch)| *batch);
+                (migration.name, batch)
+            })
+            .collect();
+        status.sort_by_key(|(name, _)| *name);
+        Ok(status)
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.migrations.iter().any(|migration| migration.name == name)
+    }
+
     /// The migrations that a rollback undoes, latest first, with their `down` steps.
     fn undoable(
         &self,

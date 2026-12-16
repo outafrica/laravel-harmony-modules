@@ -54,6 +54,13 @@ class CompanionTest extends BaseTestCase
             // This command asks in production itself, so the companion must not ask again.
             'rollback' => ['module:migrate-rollback', [], ['module:migrate-rollback', 'Payments', '--force', '--no-interaction']],
             'rollback with --step' => ['module:migrate-rollback', ['--step' => '2'], ['module:migrate-rollback', 'Payments', '--step=2', '--force', '--no-interaction']],
+            'reset' => ['module:migrate-reset', [], ['module:migrate-reset', 'Payments', '--force', '--no-interaction']],
+            'status' => ['module:migrate-status', [], ['module:migrate-status', 'Payments', '--no-interaction']],
+            'seed' => ['module:seed', [], ['module:seed', 'Payments', '--no-interaction']],
+            'seed with --class and --force' => ['module:seed', ['--class' => 'first_post', '--force' => true], ['module:seed', 'Payments', '--class=first_post', '--force', '--no-interaction']],
+            // Made of reset and migrate, which go to the companion one after the other. It records the last one.
+            'refresh' => ['module:migrate-refresh', [], ['module:migrate', 'Payments', '--force', '--no-interaction']],
+            'refresh with --seed' => ['module:migrate-refresh', ['--seed' => true], ['module:seed', 'Payments', '--force', '--no-interaction']],
         ];
     }
 
@@ -143,6 +150,33 @@ class CompanionTest extends BaseTestCase
         $this->assertStringContainsString('does not exist', $this->app[Kernel::class]->output());
     }
 
+    public function test_status_as_json_has_what_the_companion_lists()
+    {
+        $migrations = [['name' => '2026_01_01_000000_create_payments_table', 'ran' => true, 'batch' => 2]];
+        $this->companion('echo '.var_export(json_encode($migrations)."\n", true).'; fwrite(STDERR, "a warning\n");');
+
+        $this->assertSame(0, $this->artisan('module:migrate-status', ['module' => ['Payments'], '--json' => true, '--no-interaction' => true]));
+        $this->assertSame(['module:migrate-status', 'Payments', '--json', '--no-interaction'], $this->recorded('arguments'));
+        $document = json_decode($this->app[Kernel::class]->output(), true);
+        $this->assertSame([['name' => 'Payments', 'migrations' => $migrations]], $document['modules']);
+    }
+
+    public function test_status_as_json_fails_when_the_companion_does()
+    {
+        $this->companion('echo "not json"; exit(2);');
+
+        $this->assertSame(1, $this->artisan('module:migrate-status', ['module' => ['Payments'], '--json' => true, '--no-interaction' => true]));
+    }
+
+    public function test_a_prohibited_reset_never_reaches_the_companion()
+    {
+        Module::prohibitDestructiveCommands();
+        $this->assertSame(1, $this->artisan('module:migrate-reset', ['module' => ['Payments'], '--force' => true]));
+        $this->assertSame(1, $this->artisan('module:migrate-refresh', ['module' => ['Payments'], '--force' => true]));
+
+        $this->assertNull($this->recorded('arguments'));
+    }
+
     public function test_a_prohibited_or_unconfirmed_rollback_never_reaches_the_companion()
     {
         $this->app['env'] = 'production';
@@ -159,10 +193,9 @@ class CompanionTest extends BaseTestCase
         return [
             'an option' => ['module:migrate', ['--pretend' => true], '--pretend'],
             'a rollback option' => ['module:migrate-rollback', ['--database' => 'tenant'], '--database'],
-            'reset' => ['module:migrate-reset', [], 'module:migrate-reset'],
-            'refresh' => ['module:migrate-refresh', [], 'module:migrate-refresh'],
-            'status' => ['module:migrate-status', [], 'module:migrate-status'],
-            'seed' => ['module:seed', [], 'module:seed'],
+            'a reset option' => ['module:migrate-reset', ['--pretend' => true], '--pretend'],
+            'a status option' => ['module:migrate-status', ['--database' => 'tenant'], '--database'],
+            'a seed option' => ['module:seed', ['--database' => 'tenant'], '--database'],
         ];
     }
 

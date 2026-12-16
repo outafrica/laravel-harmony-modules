@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes a new Laravel app with this package, makes modules in PHP, Rust and Go with module:make, and
-# checks that migrating and rolling back one module leaves the others alone.
+# checks that migrating, rolling back, resetting and seeding one module leaves the others alone.
 # Uses SQLite, or the database in DB_CONNECTION, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME and
 # DB_PASSWORD. Every table in it is deleted.
 set -e
@@ -39,15 +39,8 @@ quietly php artisan module:make Type --lang=go --plain --no-interaction
 mkdir -p Modules/Shop/database/migrations
 cp "$e2e/shop/"*.php Modules/Shop/database/migrations/
 # The second migrations of Refunds and Comments, for --step.
-cp "$e2e/"*_create_refund_notes_table.rs Modules/Refunds/database/migrations/
-sed -i.bak "s|^	app.Migrations($|&\\
-		db.Migration{\\
-			Name: \"2099_01_01_000001_create_comment_votes_table\",\\
-			Run: func(ctx context.Context) error {\\
-				return schema.Create(ctx, \"comment_votes\", func(table *schema.Blueprint) { table.ID() })\\
-			},\\
-			Down: func(ctx context.Context) error { return schema.Drop(ctx, \"comment_votes\") },\\
-		},|" Modules/Comments/module.go
+quietly php artisan module:make-migration create_refund_notes_table Refunds
+quietly php artisan module:make-migration create_comment_votes_table Comments
 
 quietly php artisan db:wipe --force
 php "$e2e/check.php" "$PWD"
@@ -72,6 +65,9 @@ cp "$work/lib.rs" Modules/Payments/src/lib.rs && cp "$work/module.go" Modules/Bl
 (cd Modules/.runtime/go && go vet . modules/...)
 test -z "$(gofmt -l Modules/*/*.go Modules/.runtime/go)" || { gofmt -d Modules; exit 1; }
 echo "generated code is clean"
+
+# module:test runs a Rust or Go module's tests with cargo test or go test.
+quietly php artisan module:test Payments Blog
 
 # As in production: programs that are already built, and no compiler to be found.
 (cd Modules/.runtime/rust && cargo build -q)

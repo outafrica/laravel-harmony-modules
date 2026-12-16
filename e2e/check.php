@@ -89,6 +89,17 @@ foreach ($names as $name) {
     }
 }
 
+foreach ($names as $name) {
+    $others = array_values(array_diff($names, [$name]));
+    [$output, $status] = artisan("module:migrate-status $name --json");
+    $listed = array_column(json_decode($output, true)['modules'][0]['migrations'] ?? [], 'ran', 'name');
+    check("$name: module:migrate-status --json lists its migrations as ran", $status === 0 && count($listed) === count($modules[$name]) && ! in_array(false, $listed, true), $output);
+    [$output, $status] = artisan("module:migrate-reset $name --force");
+    check("$name: module:migrate-reset undoes only its migrations", $status === 0 && ran() === tables(...$others), $output.json_encode(ran()));
+    [$output, $status] = artisan("module:migrate-refresh $name --seed --force");
+    check("$name: module:migrate-refresh --seed runs them again and seeds", $status === 0 && ran() === tables(...$names), $output.json_encode(ran()));
+}
+
 [$output, $status] = artisan('module:migrate-rollback --all --step=2 --force');
 check('--all rolls back every module, in every language', $status === 0 && ran() === [], $output.json_encode(ran()));
 [$output, $status] = artisan('module:migrate --all --force');

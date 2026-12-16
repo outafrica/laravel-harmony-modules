@@ -1,0 +1,8 @@
+// Package seeders holds the $NAME$ module's seeders. php artisan module:seed $NAME$
+// runs them all in order, and --class runs the one with that name.
+package seeders
+
+import laravel "go.laravel.com"
+
+// All are the module's seeders.
+var All = []laravel.Seeder{}

@@ -1,6 +1,6 @@
-// Package modules adds modules to a Laravel Go app by name, and runs or
-// rolls back one module's migrations with module:migrate and
-// module:migrate-rollback.
+// Package modules adds modules to a Laravel Go app by name, with commands for
+// one module: module:migrate, module:migrate-rollback, module:migrate-reset,
+// module:migrate-status and module:seed.
 package modules
 
 import (
@@ -23,11 +23,17 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/console"
 	"go.laravel.com/db"
+	"go.laravel.com/event"
+	"go.laravel.com/factory"
 	"go.laravel.com/str"
 	"go.laravel.com/web"
 )
 
 // Module is a module written in Go. Name is its folder's name.
+//
+// A Package with a Seeders method has seeders, which module:seed runs:
+//
+//	func (Module) Seeders() []laravel.Seeder { return seeders.All }
 type Module struct {
 	Name    string
 	Package laravel.Package
@@ -78,13 +84,18 @@ func (m modules) Register(app *laravel.Registrar) error {
 		app.Packages(module.Package)
 	}
 	shared := command{modules: m, env: app.Env()}
-	app.Commands(&migrate{shared}, &rollback{command: shared})
+	app.Commands(&migrate{command: shared}, &rollback{command: shared}, &reset{command: shared}, &status{command: shared}, &seed{command: shared})
 
 	return nil
 }
 
-// command is what the two commands share: they take one module, ask in
-// production, and hand a module in another language to its companion.
+// seeded is a module's Package that has seeders.
+type seeded interface {
+	Seeders() []laravel.Seeder
+}
+
+// command is what the commands share: they take one module, and hand a module
+// in another language to its companion. Those with force ask in production.
 type command struct {
 	modules modules
 	env     *config.Env
@@ -95,40 +106,43 @@ func (*command) Arguments() []laravel.Argument {
 	return []laravel.Argument{{Name: "MODULE", Description: "The module's name, such as Blog", Required: true}}
 }
 
-func (m *command) Flags(flags *flag.FlagSet) {
+// forced adds --force to a command's flags.
+func (m *command) forced(flags *flag.FlagSet) {
 	flags.BoolVar(&m.force, "force", false, "Run without asking in production")
 }
 
-// run calls act with the migrations of the module that the caller named.
-// In a companion, the command called name runs instead, with the options.
-func (m *command) run(ctx context.Context, c *console.Console, name string, options []string, act func(migrations []db.Migration) error) error {
+// find returns the module that the caller named. In another language, its
+// companion runs the command called name, with the options, and find returns
+// nil and that command's error.
+func (m *command) find(ctx context.Context, c *console.Console, name string, options []string) (*Module, error) {
 	module := c.Args[0]
-	if !slices.ContainsFunc(m.modules, func(own Module) bool { return own.Name == module }) {
-		if language := language(module); language != "" && language != "go" {
-			if m.force {
-				options = append(options, "--force")
-			}
-
-			return handOver(ctx, c, append([]string{"exec", language, name, module}, options...))
-		}
-		var names []string
-		for _, own := range m.modules {
-			names = append(names, own.Name)
+	if index := slices.IndexFunc(m.modules, func(own Module) bool { return own.Name == module }); index >= 0 {
+		return &m.modules[index], nil
+	}
+	if language := language(module); language != "" && language != "go" {
+		if m.force {
+			options = append(options, "--force")
 		}
 
-		return fmt.Errorf("there's no module `%s` here; the modules are `%s`", module, strings.Join(names, "`, `"))
+		return nil, handOver(ctx, c, append([]string{"exec", language, name, module}, options...))
 	}
-	migrations, err := m.migrations(config.From(ctx), module)
-	if err != nil {
-		return err
+	var names []string
+	for _, own := range m.modules {
+		names = append(names, own.Name)
 	}
+
+	return nil, fmt.Errorf("there's no module `%s` here; the modules are `%s`", module, strings.Join(names, "`, `"))
+}
+
+// confirmed asks in production, unless --force.
+func (m *command) confirmed(ctx context.Context, c *console.Console) error {
 	if ok, err := c.ConfirmToProceed(ctx, m.force); err != nil {
 		return err
 	} else if !ok {
 		return console.Exit(1)
 	}
 
-	return act(migrations)
+	return nil
 }
 
 // migrations returns what one module registers on its own. Two modules with a
@@ -157,19 +171,56 @@ func (m *command) migrations(cfg *config.Config, name string) ([]db.Migration, e
 	return registered[name], nil
 }
 
+// migrator calls act with a migrator of the named module's migrations, once
+// someone agrees in production. In another language, the module's companion
+// runs the command called name instead, with the options.
+func (m *command) migrator(ctx context.Context, c *console.Console, name string, options []string, act func(migrator db.Migrator) error) error {
+	module, err := m.find(ctx, c, name, options)
+	if module == nil {
+		return err
+	}
+	migrations, err := m.migrations(config.From(ctx), module.Name)
+	if err != nil {
+		return err
+	}
+	if err := m.confirmed(ctx, c); err != nil {
+		return err
+	}
+
+	return act(db.Migrator{DB: db.From(ctx), Migrations: migrations})
+}
+
+// prohibited says whether the commands that undo migrations are prohibited,
+// and says so when they are.
+func prohibited(ctx context.Context, c *console.Console) bool {
+	if config.From(ctx).Database.ProhibitDestructiveCommands {
+		c.Warn("This command is prohibited from running in this environment.")
+
+		return true
+	}
+
+	return false
+}
+
+func rolledBack(c *console.Console, undone int) {
+	if undone == 0 {
+		c.Info("No migrations to roll back.")
+	} else {
+		c.Successf("%d %s rolled back.", undone, str.Plural("migration", undone))
+	}
+}
+
 // migrate runs one module's pending migrations. Other modules' stay pending.
 type migrate struct{ command }
 
-func (*migrate) Name() string        { return "module:migrate" }
-func (*migrate) Description() string { return "Run one module's pending migrations" }
+func (*migrate) Name() string                { return "module:migrate" }
+func (*migrate) Description() string         { return "Run one module's pending migrations" }
+func (m *migrate) Flags(flags *flag.FlagSet) { m.forced(flags) }
 
 func (m *migrate) Run(ctx context.Context, c *console.Console) error {
-	return m.run(ctx, c, m.Name(), nil, func(migrations []db.Migration) error {
-		ran, err := db.Migrator{
-			DB:         db.From(ctx),
-			Migrations: migrations,
-			Starting:   func(name string) { c.Step("Migrating `" + name + "`...") },
-		}.Migrate(ctx)
+	return m.migrator(ctx, c, m.Name(), nil, func(migrator db.Migrator) error {
+		migrator.Starting = func(name string) { c.Step("Migrating `" + name + "`...") }
+		ran, err := migrator.Migrate(ctx)
 		switch {
 		case err != nil:
 			return err
@@ -194,7 +245,7 @@ func (*rollback) Name() string        { return "module:migrate-rollback" }
 func (*rollback) Description() string { return "Undo the latest batch of one module's migrations" }
 
 func (r *rollback) Flags(flags *flag.FlagSet) {
-	r.command.Flags(flags)
+	r.forced(flags)
 	flags.Func("step", "Undo this `number` of the module's migrations, instead of its latest batch", func(value string) error {
 		step, err := strconv.Atoi(value)
 		if err != nil || step < 1 {
@@ -207,9 +258,7 @@ func (r *rollback) Flags(flags *flag.FlagSet) {
 }
 
 func (r *rollback) Run(ctx context.Context, c *console.Console) error {
-	if config.From(ctx).Database.ProhibitDestructiveCommands {
-		c.Warn("This command is prohibited from running in this environment.")
-
+	if prohibited(ctx, c) {
 		return console.Exit(1)
 	}
 	var options []string
@@ -217,23 +266,195 @@ func (r *rollback) Run(ctx context.Context, c *console.Console) error {
 		options = append(options, "--step="+strconv.Itoa(r.step))
 	}
 
-	return r.run(ctx, c, r.Name(), options, func(migrations []db.Migration) error {
-		undone, err := db.Migrator{
-			DB:         db.From(ctx),
-			Migrations: migrations,
-			Starting:   func(name string) { c.Step("Rolling back `" + name + "`...") },
-		}.Rollback(ctx, r.step)
-		switch {
-		case err != nil:
+	return r.migrator(ctx, c, r.Name(), options, func(migrator db.Migrator) error {
+		migrator.Starting = func(name string) { c.Step("Rolling back `" + name + "`...") }
+		undone, err := migrator.Rollback(ctx, r.step)
+		if err != nil {
 			return err
-		case undone == 0:
-			c.Info("No migrations to roll back.")
-		default:
-			c.Successf("%d %s rolled back.", undone, str.Plural("migration", undone))
+		}
+		rolledBack(c, undone)
+
+		return nil
+	})
+}
+
+// reset undoes every one of a module's migrations that has run. Other
+// modules' migrations stay, even those that ran in the same batches.
+type reset struct{ command }
+
+func (*reset) Name() string                { return "module:migrate-reset" }
+func (*reset) Description() string         { return "Undo every one of a module's migrations" }
+func (r *reset) Flags(flags *flag.FlagSet) { r.forced(flags) }
+
+func (r *reset) Run(ctx context.Context, c *console.Console) error {
+	if prohibited(ctx, c) {
+		return console.Exit(1)
+	}
+
+	return r.migrator(ctx, c, r.Name(), nil, func(migrator db.Migrator) error {
+		statuses, err := migrator.Status(ctx)
+		if err != nil {
+			return err
+		}
+		ran := 0
+		for _, status := range statuses {
+			if status.Registered && status.Batch > 0 {
+				ran++
+			}
+		}
+		undone := 0
+		if ran > 0 {
+			migrator.Starting = func(name string) { c.Step("Rolling back `" + name + "`...") }
+			if undone, err = migrator.Rollback(ctx, ran); err != nil {
+				return err
+			}
+		}
+		rolledBack(c, undone)
+
+		return nil
+	})
+}
+
+// status lists one module's migrations, and whether each has run.
+type status struct {
+	command
+	json bool
+}
+
+func (*status) Name() string        { return "module:migrate-status" }
+func (*status) Description() string { return "List one module's migrations and whether each has run" }
+
+func (s *status) Flags(flags *flag.FlagSet) {
+	flags.BoolVar(&s.json, "json", false, "Print the status as one JSON list, for php artisan module:migrate-status --json")
+}
+
+func (s *status) Run(ctx context.Context, c *console.Console) error {
+	var options []string
+	if s.json {
+		options = append(options, "--json")
+	}
+	module, err := s.find(ctx, c, s.Name(), options)
+	if module == nil {
+		return err
+	}
+	migrations, err := s.migrations(config.From(ctx), module.Name)
+	if err != nil {
+		return err
+	}
+	statuses, err := db.Migrator{DB: db.From(ctx), Migrations: migrations}.Status(ctx)
+	if err != nil {
+		return err
+	}
+	statuses = slices.DeleteFunc(statuses, func(status db.MigrationStatus) bool { return !status.Registered })
+
+	if s.json {
+		type entry struct {
+			Name  string `json:"name"`
+			Ran   bool   `json:"ran"`
+			Batch *int   `json:"batch"`
+		}
+		list := make([]entry, len(statuses))
+		for i, status := range statuses {
+			list[i] = entry{Name: status.Name, Ran: status.Batch > 0}
+			if status.Batch > 0 {
+				list[i].Batch = &status.Batch
+			}
+		}
+		encoded, err := json.Marshal(list)
+		if err != nil {
+			return err
+		}
+		c.Line(string(encoded))
+
+		return nil
+	}
+	if len(statuses) == 0 {
+		c.Info("No migrations found.")
+
+		return nil
+	}
+	rows := make([][]string, len(statuses))
+	for i, status := range statuses {
+		rows[i] = []string{status.Name, "", c.Paint(console.Warning, "pending")}
+		if status.Batch > 0 {
+			rows[i] = []string{status.Name, strconv.Itoa(status.Batch), c.Paint(console.Success, "ran")}
+		}
+	}
+	c.Table([]string{"Migration", "Batch", "Status"}, rows)
+
+	return nil
+}
+
+// seed runs one module's seeders, in order, or the one that --class names.
+// They run in one transaction, so a failure keeps nothing that they wrote.
+type seed struct {
+	command
+	class string
+}
+
+func (*seed) Name() string        { return "module:seed" }
+func (*seed) Description() string { return "Run one module's seeders" }
+
+func (s *seed) Flags(flags *flag.FlagSet) {
+	s.forced(flags)
+	flags.StringVar(&s.class, "class", "", "Run the seeder with this `name`, instead of all of the module's seeders")
+}
+
+func (s *seed) Run(ctx context.Context, c *console.Console) error {
+	var options []string
+	if s.class != "" {
+		options = append(options, "--class="+s.class)
+	}
+	module, err := s.find(ctx, c, s.Name(), options)
+	if module == nil {
+		return err
+	}
+	var seeders []laravel.Seeder
+	if own, ok := module.Package.(seeded); ok {
+		seeders = own.Seeders()
+	}
+	if s.class != "" {
+		index := slices.IndexFunc(seeders, func(seeder laravel.Seeder) bool { return seeder.Name == s.class })
+		if index < 0 {
+			names := make([]string, len(seeders))
+			for i, seeder := range seeders {
+				names[i] = seeder.Name
+			}
+
+			return fmt.Errorf("seeder `%s` isn't in the module `%s`; its seeders are `%s`", s.class, module.Name, strings.Join(names, "`, `"))
+		}
+		seeders = seeders[index : index+1]
+	}
+	if len(seeders) == 0 {
+		c.Info("The module `" + module.Name + "` has no seeders.")
+
+		return nil
+	}
+	if err := s.confirmed(ctx, c); err != nil {
+		return err
+	}
+
+	ctx = factory.WithFaker(ctx, factory.FakerOf(ctx))
+	err = db.Transaction(db.From(ctx).Context(ctx), func(ctx context.Context) error {
+		for _, seeder := range seeders {
+			c.Step("Seeding `" + seeder.Name + "`...")
+			run := ctx
+			if seeder.WithoutEvents {
+				run = event.Muted(run)
+			}
+			if err := seeder.Run(run); err != nil {
+				return fmt.Errorf("seeder `%s` failed: %w", seeder.Name, err)
+			}
 		}
 
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	c.Success("Database seeded.")
+
+	return nil
 }
 
 // handOver runs the same command in the companion that has the module, which

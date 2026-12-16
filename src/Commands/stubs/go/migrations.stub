@@ -1,0 +1,9 @@
+// Package migrations holds the $NAME$ module's database migrations.
+// php artisan module:make-migration writes each one and adds it to All.
+package migrations
+
+import "go.laravel.com/db"
+
+// All are the module's migrations, which run in name order.
+var All = []db.Migration{
+$ENTRY$}
