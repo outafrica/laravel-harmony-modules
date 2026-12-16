@@ -88,6 +88,9 @@ wait
 SH
 # forward.py has its own copy here, which run.sh uses.
 printf '#!/bin/bash\necho "ok    see run.sh"\n' > ../forward.py
+# rollback.php needs their modules and their serve.sh exec, which this app hasn't got. check.php tests
+# rolling back here.
+printf '#!/bin/bash\necho "ok    see check.php"\n' > ../rollback.php
 export SANCTUM_EXPIRATION=600 # As in their serve.sh
 ../databases.sh "${@:-sqlite}"
 (cd Modules/.runtime/rust && cargo fmt --check -p companion && cargo clippy -q -- -D warnings)
