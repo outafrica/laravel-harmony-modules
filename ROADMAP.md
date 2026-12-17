@@ -16,7 +16,6 @@ What Laravel Harmony Modules plans for the year to December 2027, and what it wo
 
 **Trust in the releases**
 
-- Measure test coverage in all three languages, and raise it to at least 80% of statements.
 - Earn the OpenSSF Best Practices silver badge.
 
 **People**

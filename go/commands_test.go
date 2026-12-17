@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -132,4 +133,66 @@ func TestProductionAsksBeforeSeeding(t *testing.T) {
 
 	c.Command("module:seed Blog --class=posts").AssertFailed()
 	c.Command("module:seed Blog --class=posts --force").AssertSuccessful()
+}
+
+func TestCommandsDescribeThemselvesInTheCommandList(t *testing.T) {
+	c := client(t, config.Testing, false)
+
+	descriptions := map[string]string{
+		"module:migrate":          "Run one module's pending migrations",
+		"module:migrate-rollback": "Undo the latest batch of one module's migrations",
+		"module:migrate-reset":    "Undo every one of a module's migrations",
+		"module:migrate-status":   "List one module's migrations and whether each has run",
+		"module:seed":             "Run one module's seeders",
+	}
+	list := c.Command("help").AssertSuccessful()
+	for name, description := range descriptions {
+		list.AssertOutputContains(name).AssertOutputContains(description)
+		c.Command(name + " --help").AssertSuccessful().AssertOutputContains(description)
+	}
+}
+
+func TestAnUnknownModuleIsRefusedWithTheModulesThatExist(t *testing.T) {
+	c := client(t, config.Testing, false)
+
+	c.Command("module:migrate Missing").AssertFailed().
+		AssertErrorOutputContains("there's no module `Missing` here; the modules are `Blog`, `Shop`")
+}
+
+// companions makes a modules folder with a Rust module, Payments, and a runner
+// that prints what it was asked to run and exits with 3.
+func companions(t *testing.T) {
+	folder := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(folder, "Payments"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "Payments", "module.json"), []byte(`{"name": "Payments", "language": "rust"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runner := filepath.Join(t.TempDir(), "runner")
+	if err := os.WriteFile(runner, []byte("#!/bin/sh\necho \"runner got: $*\"\nexit 3\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MODULES_PATH", folder)
+	t.Setenv("MODULES_RUNNER", runner)
+}
+
+func TestAModuleInAnotherLanguageIsHandedToItsCompanion(t *testing.T) {
+	companions(t)
+	c := client(t, config.Testing, false)
+
+	c.Command("module:migrate Payments --force").AssertExitCode(3).
+		AssertOutputContains("runner got: exec rust module:migrate Payments --force")
+	c.Command("module:migrate-status Payments --json").AssertExitCode(3).
+		AssertOutputContains("runner got: exec rust module:migrate-status Payments --json")
+}
+
+func TestANameOutsideTheModulesFolderIsNotHandedOver(t *testing.T) {
+	companions(t)
+	c := client(t, config.Testing, false)
+
+	for _, name := range []string{"../Payments", "Payments/..", "/Payments"} {
+		c.Command("module:migrate " + name).AssertFailed().AssertOutputMissing("runner got").
+			AssertErrorOutputContains("there's no module")
+	}
 }

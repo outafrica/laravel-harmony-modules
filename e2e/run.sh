@@ -9,6 +9,15 @@ e2e=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/modules-e2e.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
+# With E2E_COVERAGE set to a folder, the Rust and Go companions are built to measure coverage, and
+# the results are written there as go.out and rust.lcov.
+coverage=${E2E_COVERAGE:-}
+if [ -n "$coverage" ]; then
+    mkdir -p "$coverage/go" "$coverage/rust"
+    export GOCOVERDIR=$coverage/go GOFLAGS="-cover -coverpkg=.,github.com/outafrica/laravel-harmony-modules/go/..."
+    export LLVM_PROFILE_FILE=$coverage/rust/%p-%m.profraw RUSTFLAGS="-C instrument-coverage"
+fi
+
 # The package as Composer gets it, with the changes that are staged.
 mkdir "$work/package"
 git -C "$e2e/.." archive "$(git -C "$e2e/.." write-tree)" | tar -x -C "$work/package"
@@ -28,7 +37,7 @@ export DB_CONNECTION=${DB_CONNECTION:-sqlite}
 [ "$DB_CONNECTION" != sqlite ] || export DB_DATABASE="$PWD/database/database.sqlite"
 quietly php artisan vendor:publish --tag=config --provider='Nwidart\Modules\LaravelModulesServiceProvider'
 # A companion gets none of these variables by itself. They let several runs share one build.
-sed -i.bak "s|'environment' => \[\]|'environment' => ['CARGO_TARGET_DIR' => env('CARGO_TARGET_DIR'), 'CARGO_PROFILE_DEV_DEBUG' => 'false']|" config/modules.php
+sed -i.bak "s|'environment' => \[\]|'environment' => ['CARGO_TARGET_DIR' => env('CARGO_TARGET_DIR'), 'CARGO_PROFILE_DEV_DEBUG' => 'false', 'RUSTFLAGS' => env('RUSTFLAGS'), 'LLVM_PROFILE_FILE' => env('LLVM_PROFILE_FILE'), 'GOFLAGS' => env('GOFLAGS'), 'GOCOVERDIR' => env('GOCOVERDIR')]|" config/modules.php
 
 quietly php artisan module:make Shop --no-interaction
 quietly php artisan module:make Payments Refunds --lang=rust --no-interaction
@@ -80,3 +89,11 @@ for name in Refunds Comments; do
     grep -q 'migrations ran' "$work/output" || { cat "$work/output"; exit 1; }
 done
 echo "programs that are already built work"
+
+if [ -n "$coverage" ]; then
+    go tool covdata textfmt -i="$coverage/go" -o "$coverage/go.out"
+    tools=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin
+    "$tools/llvm-profdata" merge -sparse "$coverage"/rust/*.profraw -o "$work/rust.profdata"
+    "$tools/llvm-cov" export -format=lcov -instr-profile="$work/rust.profdata" "$MODULES_RUST_COMPANION" > "$coverage/rust.lcov"
+    echo "coverage written to $coverage"
+fi
