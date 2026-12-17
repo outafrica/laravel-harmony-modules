@@ -16,7 +16,6 @@ What Laravel Harmony Modules plans for the year to December 2027, and what it wo
 
 **Trust in the releases**
 
-- Add security-focused static analysis: CodeQL for Go, Rust and the workflows, and Semgrep for PHP.
 - Measure test coverage in all three languages, and raise it to at least 80% of statements.
 - Sign releases, and document how to check them.
 - Earn the OpenSSF Best Practices silver badge.
