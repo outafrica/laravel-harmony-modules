@@ -14,6 +14,6 @@ The PHP, Rust and Go code is one Composer package with one version. Generated mo
 3. Merge to `main`.
 4. In the Actions tab, run **Release** with that version, and approve it when asked.
 
-It runs every test first. It then creates the tag that Packagist reads and the GitHub release, and waits until Packagist lists the version.
+It runs every test first. It then creates the tag that Packagist reads and the GitHub release, attaches a source archive signed with Sigstore (see [SECURITY.md](SECURITY.md#verifying-a-release)), and waits until Packagist lists the version.
 
 A published version can't be changed or reused. If something is wrong, release a new one.

@@ -23,6 +23,19 @@ You are credited by name in the advisory and the release notes, unless you ask n
 
 Before 1.0, only the latest release gets fixes. [CHANGELOG.md](CHANGELOG.md) lists what each version changes.
 
+## Verifying a release
+
+From 0.1.1, each release is signed with [Sigstore](https://www.sigstore.dev/) by the release workflow, with no key stored anywhere. The signature says which commit and workflow run made the file.
+
+Composer installs from the release's tag. Each GitHub release has the same files as `laravel-harmony-modules-<version>.tar.gz`. Check it with the [GitHub CLI](https://cli.github.com/), and compare it with what you installed:
+
+```bash
+gh release download v0.1.1 --repo outafrica/laravel-harmony-modules --pattern '*.tar.gz'
+gh attestation verify laravel-harmony-modules-0.1.1.tar.gz --repo outafrica/laravel-harmony-modules
+```
+
+A valid signature comes from the workflow `.github/workflows/release.yml` on `main` in this repository.
+
 ## What to expect
 
 What the package protects, and what it leaves to you, is in the [assurance case](docs/assurance-case.md). In short:
