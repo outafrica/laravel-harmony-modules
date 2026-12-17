@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 (2026-12-17)
+
+- Signs the `v<version>` tag with gitsign in the release workflow. SECURITY.md says how to check it
+
 ## 0.1.1 (2026-12-17)
 
 - Scans the code for vulnerabilities on every change: CodeQL for Go, Rust and the workflows, and Semgrep for PHP

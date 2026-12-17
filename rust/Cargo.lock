@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-harmony-modules"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "laravel-harmony-modules-macros",
  "laravel-rust",
@@ -1492,7 +1492,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-harmony-modules-macros"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "proc-macro2",
  "quote",
