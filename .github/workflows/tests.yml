@@ -83,7 +83,7 @@ jobs:
     steps:
       - *checkout
       - &rust
-        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt,llvm-tools && rustup default stable
       - if: github.event_name == 'schedule'
         name: Use the newest dependencies
         run: cargo update
@@ -141,12 +141,57 @@ jobs:
       - *rust
       - run: e2e/run.sh
         env:
+          # Not when release.yml runs these tests.
+          E2E_COVERAGE: ${{ github.workflow == 'Tests' && format('{0}/coverage', runner.temp) || '' }}
           DB_CONNECTION: ${{ matrix.connection }}
           DB_HOST: 127.0.0.1
           DB_PORT: ${{ matrix.port }}
           DB_DATABASE: harmony
           DB_USERNAME: harmony
           DB_PASSWORD: harmony
+      - if: github.workflow == 'Tests'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.store }}
+          path: |
+            ${{ runner.temp }}/coverage/go.out
+            ${{ runner.temp }}/coverage/rust.lcov
+
+  # The unit tests' coverage, joined with what the module tests ran in Rust and Go.
+  coverage:
+    name: Coverage
+    needs: modules
+    if: ${{ !cancelled() && github.workflow == 'Tests' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite
+          coverage: pcov
+      - *go
+      - *rust
+      - run: cargo install cargo-llvm-cov --version 0.9.4 --locked
+      - run: composer update --no-interaction --no-progress
+      - name: PHP
+        run: vendor/bin/phpunit --coverage-text=php.txt --only-summary-for-coverage-text && cat php.txt
+      - name: Go
+        working-directory: go
+        run: mkdir -p ../go-coverage && go test -coverprofile=../go-coverage/unit.out ./...
+      - name: Rust
+        working-directory: rust
+        run: mkdir -p ../rust-coverage && cargo llvm-cov --workspace --lcov --output-path ../rust-coverage/unit.lcov
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: e2e-coverage
+      - name: Summary
+        run: |
+          for file in e2e-coverage/*/go.out; do cp "$file" "go-coverage/$(basename "$(dirname "$file")").out"; done
+          for file in e2e-coverage/*/rust.lcov; do cp "$file" "rust-coverage/$(basename "$(dirname "$file")").lcov"; done
+          python3 .github/coverage.py php.txt go-coverage rust-coverage | tee -a "$GITHUB_STEP_SUMMARY"
 
   login:
     name: Shared login, ${{ matrix.store }}
