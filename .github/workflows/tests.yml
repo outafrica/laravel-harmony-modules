@@ -112,22 +112,22 @@ jobs:
       matrix:
         include:
           - { store: SQLite, connection: sqlite }
-          - { store: MySQL, connection: mysql, port: 33306 }
-          - { store: PostgreSQL, connection: pgsql, port: 35432 }
+          - { store: MySQL, connection: mysql }
+          - { store: PostgreSQL, connection: pgsql }
     services: &databases
       mysql:
         image: mysql:8.4
-        ports: ['33306:3306']
+        ports: ['3306'] # Docker picks a free port on the runner
         env: { MYSQL_DATABASE: harmony, MYSQL_USER: harmony, MYSQL_PASSWORD: harmony, MYSQL_RANDOM_ROOT_PASSWORD: 'yes' }
         options: --health-cmd "mysqladmin ping -h 127.0.0.1 -uharmony -pharmony" --health-interval 5s --health-retries 20
       postgres:
         image: postgres:17
-        ports: ['35432:5432']
+        ports: ['5432']
         env: { POSTGRES_DB: harmony, POSTGRES_USER: harmony, POSTGRES_PASSWORD: harmony }
         options: --health-cmd "pg_isready -U harmony" --health-interval 5s --health-retries 20
       redis:
         image: redis:7
-        ports: ['36379:6379']
+        ports: ['6379']
         options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 20
     steps:
       - *checkout
@@ -145,7 +145,7 @@ jobs:
           E2E_COVERAGE: ${{ github.workflow == 'Tests' && format('{0}/coverage', runner.temp) || '' }}
           DB_CONNECTION: ${{ matrix.connection }}
           DB_HOST: 127.0.0.1
-          DB_PORT: ${{ matrix.port }}
+          DB_PORT: ${{ matrix.connection == 'mysql' && job.services.mysql.ports['3306'] || matrix.connection == 'pgsql' && job.services.postgres.ports['5432'] || '' }}
           DB_DATABASE: harmony
           DB_USERNAME: harmony
           DB_PASSWORD: harmony
@@ -221,6 +221,9 @@ jobs:
         env:
           LARAVEL_HARMONY: ${{ github.workspace }}/laravel-harmony
           SERVERS: running
+          E2E_MYSQL_PORT: ${{ job.services.mysql.ports['3306'] }}
+          E2E_PGSQL_PORT: ${{ job.services.postgres.ports['5432'] }}
+          E2E_REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
 
   commits:
     name: Commit messages
