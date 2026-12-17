@@ -85,6 +85,7 @@ A module's code runs with the companion's rights, as a PHP module's code runs wi
 - [Unit tests](../tests/Http/ForwardToCompanionTest.php) for faked forwarded headers, and Rust and Go tests that companions refuse requests without the secret.
 - [e2e/run.sh](../e2e/run.sh) makes a real app with modules in all three languages, and sends real requests to them, including attempts to get past the secret. [e2e/login.sh](../e2e/login.sh) runs laravel-harmony's login tests and attacks against generated modules.
 - Static analysis on every change: PHPStan at level 6, clippy with `-D warnings`, and `go vet`, and dependency audits with `composer audit`, `cargo audit` and govulncheck. Dependabot proposes updates every week.
+- Security scanning on every change and every week: CodeQL's security queries on the Go and Rust code and on the workflows, and Semgrep's PHP, security and secrets rules on the PHP code.
 
 ## What this case doesn't cover
 

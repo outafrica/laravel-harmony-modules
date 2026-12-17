@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Scans the code for vulnerabilities on every change: CodeQL for Go, Rust and the workflows, and Semgrep for PHP
 - Adds the architecture, an assurance case, a roadmap, governance, a code of conduct, and a security response process
 - Adds the OpenSSF Scorecard workflow, and the Best Practices and Scorecard badges
 
