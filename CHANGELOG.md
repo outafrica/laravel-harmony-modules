@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Adds the architecture, an assurance case, a roadmap, governance, a code of conduct, and a security response process
+- Adds the OpenSSF Scorecard workflow, and the Best Practices and Scorecard badges
+
 ## 0.1.0 (2026-12-16)
 
 Built from nWidart/laravel-modules 13.6.1, which this package takes the place of.

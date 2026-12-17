@@ -3,6 +3,8 @@
 Contributions are welcome, and are accepted via pull requests.
 Please review these guidelines before submitting any pull requests.
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). How decisions are made is in [GOVERNANCE.md](GOVERNANCE.md), and how the code fits together in [the architecture](docs/architecture.md).
+
 ## Process
 
 1. Fork the project
@@ -16,7 +18,8 @@ Report security vulnerabilities privately, as described in [SECURITY.md](SECURIT
 
 * Format the code with `composer lint` (Pint).
 * Run `composer check` before opening a pull request.
-* Pull requests should be accompanied by passing tests.
+* Every fix comes with a test that fails without it, and every new feature comes with tests, in each language it touches.
+* A change to how requests reach Rust and Go modules, or to the companion secret, also updates the [assurance case](docs/assurance-case.md).
 * Commit messages must follow [Conventional Commits](#commit-messages).
 
 ## Setup
@@ -32,6 +35,8 @@ Format the code with [Pint](https://laravel.com/docs/pint):
 composer lint
 ```
 GitHub checks the style of every pull request. To check it without changing files, run `composer lint:check`.
+
+Go code follows `gofmt`, and Rust code follows `rustfmt` with the settings in `rust/rustfmt.toml`. GitHub checks both.
 
 ## Before opening a pull request
 

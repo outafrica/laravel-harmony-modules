@@ -1,5 +1,8 @@
 # Laravel Harmony Modules
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18274/badge)](https://www.bestpractices.dev/projects/18274)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/outafrica/laravel-harmony-modules/badge)](https://scorecard.dev/viewer/?uri=github.com/outafrica/laravel-harmony-modules)
+
 Split a Laravel app into modules, and write each one in PHP, Rust or Go.
 
 This package is built from [nWidart/laravel-modules](https://github.com/nWidart/laravel-modules) 13.6.1 by Nicolas Widart, under the MIT licence. It is a separate project: nWidart doesn't maintain it, so please don't send them questions about it.
@@ -275,6 +278,15 @@ Full documentation: [https://nwidart.github.io/laravel-modules/](https://nwidart
 - [All Contributors](../../contributors)
 
 Originally based on [pingpong/modules](https://github.com/pingpong-labs/modules), which is no longer maintained.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as [SECURITY.md](SECURITY.md) says.
+
+- [Architecture](docs/architecture.md): how modules in Rust and Go are run and reached
+- [Assurance case](docs/assurance-case.md): why the security requirements are met
+- [Roadmap](ROADMAP.md): what is planned for the next year
+- [Governance](GOVERNANCE.md) and [code of conduct](CODE_OF_CONDUCT.md)
 
 ## License
 
