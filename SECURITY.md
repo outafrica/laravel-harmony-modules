@@ -34,6 +34,14 @@ gh release download v0.1.1 --repo outafrica/laravel-harmony-modules --pattern '*
 gh attestation verify laravel-harmony-modules-0.1.1.tar.gz --repo outafrica/laravel-harmony-modules
 ```
 
+From the first release after 0.1.1, the `v<version>` tag is signed too, with [gitsign](https://github.com/sigstore/gitsign), so it shows who made it and that it hasn't moved. GitHub doesn't list it as verified, since it doesn't know Sigstore's certificates. Check it with gitsign itself, in a clone of the repository:
+
+```bash
+git fetch --tags
+gitsign verify-tag --certificate-identity https://github.com/outafrica/laravel-harmony-modules/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com v<version>
+```
+
 A valid signature comes from the workflow `.github/workflows/release.yml` on `main` in this repository.
 
 ## What to expect
