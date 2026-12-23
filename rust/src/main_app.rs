@@ -80,12 +80,14 @@ impl MainApp {
             debug: config.app.debug,
             shared,
         };
-        // A Rust app runs its modules in Go in a companion. PHP modules come later.
-        match Companion::new("go", config, env, &folder, &store, &secret, shared) {
-            Ok(companion) => {
-                app.companions.insert("go".to_owned(), companion);
+        // A Rust app runs its modules in Go and in PHP in companions.
+        for language in ["go", "php"] {
+            match Companion::new(language, config, env, &folder, &store, &secret, shared) {
+                Ok(companion) => {
+                    app.companions.insert(language.to_owned(), companion);
+                }
+                Err(problem) => app.problem = Some(problem),
             }
-            Err(problem) => app.problem = Some(problem),
         }
         let own = own.iter().map(|name| name.to_lowercase()).collect();
         *MAIN.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((store, own));
@@ -321,6 +323,9 @@ pub(crate) struct Companion {
     pub(crate) folder: PathBuf,
     pub(crate) build: Vec<String>,
     pub(crate) command: Vec<String>,
+    /// What answers web requests, when that isn't `command` with `serve`, and the folder of the
+    /// companion it runs in.
+    pub(crate) serve: Option<(Vec<String>, &'static str)>,
     pub(crate) port: u16,
     pub(crate) timeout: Duration,
     /// The companion's whole environment.
@@ -342,6 +347,7 @@ impl Companion {
         let port = match language {
             "rust" => 8701,
             "go" => 8702,
+            "php" => 8703,
             other => return Err(format!("a Rust app can't run modules in {other} yet")),
         };
         let port = env.get::<u16>(&format!("MODULES_{upper}_PORT")).unwrap_or(port);
@@ -349,7 +355,23 @@ impl Companion {
         let companion_folder = env
             .get::<String>(&format!("MODULES_{upper}_COMPANION_PATH"))
             .map_or_else(|| folder.join(".runtime").join(language), PathBuf::from);
+        let mut serve = None;
         let (build, command) = match env.get::<String>(&format!("MODULES_{upper}_COMPANION")) {
+            // A Laravel app with no build step. MODULES_PHP_COMPANION is the PHP program, and
+            // PHP's own server answers, from the public folder.
+            program if language == "php" => {
+                let program = program.unwrap_or_else(|| "php".to_owned());
+                serve = Some((
+                    vec![
+                        program.clone(),
+                        "-S".to_owned(),
+                        format!("127.0.0.1:{port}"),
+                        "../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php".to_owned(),
+                    ],
+                    "public",
+                ));
+                (Vec::new(), vec![program, "artisan".to_owned()])
+            }
             Some(program) => (Vec::new(), vec![program]),
             None if language == "rust" => (
                 Vec::new(),
@@ -369,6 +391,15 @@ impl Companion {
             ("MODULES_COMPANION_SECRET".to_owned(), secret.to_owned()),
             ("MODULES_STATUSES".to_owned(), store.to_owned()),
         ];
+        if language == "php" {
+            own.push(("MODULES_PATH".to_owned(), folder.display().to_string()));
+            own.push(("LOG_CHANNEL".to_owned(), "stderr".to_owned()));
+            own.push((
+                "PHP_CLI_SERVER_WORKERS".to_owned(),
+                env.get::<String>("PHP_CLI_SERVER_WORKERS")
+                    .unwrap_or_else(|| "4".to_owned()),
+            ));
+        }
         if !shared {
             // Each language can only read its own session, so they must not share a cookie.
             own.push((
@@ -381,9 +412,10 @@ impl Companion {
             folder: companion_folder,
             build,
             command,
+            serve,
             port,
             timeout: Duration::from_secs(seconds),
-            environment: environment(language, own),
+            environment: environment(language, own, &env.get::<String>("MODULES_PHP_ENV").unwrap_or_default()),
         })
     }
 
@@ -393,9 +425,14 @@ impl Companion {
             return Ok(());
         }
         Err(laravel::Error::msg(format!(
-            "the {} companion is not in {}; make it with php artisan module:companion, or set MODULES_{}_COMPANION_PATH",
+            "the {} companion is not in {}; {}, or set MODULES_{}_COMPANION_PATH",
             self.language,
             self.folder.display(),
+            if self.language == "php" {
+                "make it as the guide \"Run PHP modules in a Go or Rust app\" shows"
+            } else {
+                "make it with php artisan module:companion"
+            },
             self.language.to_uppercase()
         )))
     }
@@ -405,6 +442,20 @@ impl Companion {
         let mut command = self.command.clone();
         command.extend_from_slice(arguments);
         self.start(&command)
+    }
+
+    /// The command that answers web requests.
+    pub(crate) fn server(&self) -> tokio::process::Command {
+        match &self.serve {
+            Some((command, folder)) => {
+                let mut process = self.start(command);
+                // PHP's server passes no signal on to its workers, so they share a process group,
+                // which module:serve stops as one.
+                process.current_dir(self.folder.join(folder)).process_group(0);
+                process
+            }
+            None => self.process(&["serve".to_owned()]),
+        }
     }
 
     /// Builds the companion, when it has a separate step for that.
@@ -442,7 +493,11 @@ impl Companion {
 /// The companion's environment: the main app's own, from the process and the `.env` that Laravel
 /// Rust reads, in the working folder, as Rust and Go read the same names, with the companion's own
 /// settings on top. `PORT` is Laravel Cloud's, for the main app.
-fn environment(language: &str, own: Vec<(String, String)>) -> Vec<(String, String)> {
+///
+/// Laravel PHP refuses some of Go's and Rust's settings, so the PHP companion gets only those
+/// [`passes_to_php`] keeps, and those named in `extra` (`MODULES_PHP_ENV`), with the database as
+/// Laravel PHP reads it.
+fn environment(language: &str, own: Vec<(String, String)>, extra: &str) -> Vec<(String, String)> {
     let mut variables: BTreeMap<String, String> = BTreeMap::new();
     if let Ok(lines) = dotenvy::from_path_iter(".env") {
         for (name, value) in lines.flatten() {
@@ -459,8 +514,60 @@ fn environment(language: &str, own: Vec<(String, String)>) -> Vec<(String, Strin
     {
         *url = format!("sqlite://{}", crate::forward::percent_decode(path));
     }
+    if language == "php" {
+        let database = variables
+            .get("DATABASE_URL")
+            .map(|url| php_database(url))
+            .unwrap_or_default();
+        let extra: Vec<&str> = extra.split(',').map(str::trim).collect();
+        variables.retain(|name, _| passes_to_php(name) || extra.contains(&name.as_str()));
+        variables.extend(database);
+    }
     variables.extend(own);
     variables.into_iter().collect()
+}
+
+/// Whether the PHP companion gets a setting of the main app as it is.
+fn passes_to_php(name: &str) -> bool {
+    ["APP_", "MODULES_", "SESSION_", "HARMONY_"]
+        .iter()
+        .any(|prefix| name.len() > prefix.len() && name.starts_with(prefix))
+        || [
+            "LOG_LEVEL",
+            "REDIS_URL",
+            "CACHE_STORE",
+            "CACHE_PREFIX",
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "LANG",
+        ]
+        .contains(&name)
+}
+
+/// The main app's `DATABASE_URL` as Laravel PHP reads it: a connection, and for SQLite the file,
+/// which Laravel PHP doesn't take from a URL the way Go and Rust write it.
+pub(crate) fn php_database(url: &str) -> Vec<(String, String)> {
+    let pair = |name: &str, value: &str| (name.to_owned(), value.to_owned());
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return Vec::new();
+    };
+    match scheme {
+        "sqlite" | "sqlite3" => {
+            let path = crate::forward::percent_decode(rest.split('?').next().unwrap_or_default());
+            let path = if path == ":memory:" {
+                path
+            } else {
+                absolute(Path::new(&path)).display().to_string()
+            };
+            vec![pair("DB_CONNECTION", "sqlite"), pair("DB_DATABASE", &path)]
+        }
+        "postgres" | "postgresql" | "pgsql" => {
+            vec![pair("DB_CONNECTION", "pgsql"), pair("DB_URL", url)]
+        }
+        "mysql" | "mariadb" => vec![pair("DB_CONNECTION", scheme), pair("DB_URL", url)],
+        _ => vec![pair("DB_URL", url)],
+    }
 }
 
 /// The app's name as Laravel's `Str::slug($name, '_')` makes it.
@@ -474,4 +581,31 @@ fn slug(name: &str) -> String {
         }
     }
     slug.trim_matches('_').to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::php_database;
+
+    #[test]
+    fn the_database_is_written_as_laravel_php_reads_it() {
+        let pairs = |list: &[(&str, &str)]| -> Vec<(String, String)> {
+            list.iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect()
+        };
+        assert_eq!(
+            php_database("sqlite:///tmp/my%20app/a.sqlite?mode=rwc"),
+            pairs(&[("DB_CONNECTION", "sqlite"), ("DB_DATABASE", "/tmp/my app/a.sqlite")])
+        );
+        assert_eq!(
+            php_database("mysql://u:p@db:3306/app"),
+            pairs(&[("DB_CONNECTION", "mysql"), ("DB_URL", "mysql://u:p@db:3306/app")])
+        );
+        assert_eq!(
+            php_database("postgres://u:p@db/app"),
+            pairs(&[("DB_CONNECTION", "pgsql"), ("DB_URL", "postgres://u:p@db/app")])
+        );
+        assert!(php_database("not a url").is_empty());
+    }
 }

@@ -114,7 +114,7 @@ func (s *serve) Run(ctx context.Context, c *console.Console) error {
 			return fmt.Errorf("the %s companion could not be built: %w", language, err)
 		}
 		// Not CommandContext: this command stops them itself, and waits.
-		process := companion.process(context.WithoutCancel(ctx), s.app.env, "serve")
+		process := companion.server(context.WithoutCancel(ctx), s.app.env)
 		process.Stdout, process.Stderr = c.Stdout(), c.Stderr()
 		processes = append(processes, process)
 	}
@@ -126,7 +126,7 @@ func (s *serve) Run(ctx context.Context, c *console.Console) error {
 		// finish their requests at the same time.
 		for _, process := range processes {
 			if process.Process != nil {
-				_ = process.Process.Signal(syscall.SIGTERM)
+				signalAll(process, syscall.SIGTERM)
 			}
 		}
 		done := make(chan struct{})
@@ -136,10 +136,16 @@ func (s *serve) Run(ctx context.Context, c *console.Console) error {
 		case <-time.After(35 * time.Second): // Rust and Go give a request 30 seconds.
 			for _, process := range processes {
 				if process.Process != nil {
-					_ = process.Process.Kill()
+					signalAll(process, syscall.SIGKILL)
 				}
 			}
 			<-done
+		}
+		// The PHP companion's workers may outlive the server they belong to.
+		for _, process := range processes {
+			if process.Process != nil {
+				killGroup(process)
+			}
 		}
 	}()
 	for i, process := range processes {

@@ -84,7 +84,7 @@ impl Serve {
                 "Starting the {} companion on port {}.",
                 companion.language, companion.port
             ));
-            let mut process = companion.process(&["serve".to_owned()]);
+            let mut process = companion.server();
             process.stdin(Stdio::null()).kill_on_drop(true);
             let child = process.spawn().map_err(|error| {
                 laravel::Error::msg(format!("the {} companion could not start: {error}", companion.language))
@@ -145,20 +145,34 @@ async fn asked_to_stop() {
 }
 
 /// Asks every companion to stop before waiting for any, so that they finish their requests at the
-/// same time. Rust and Go give a request 30 seconds.
+/// same time. Rust and Go give a request 30 seconds. The PHP companion's workers are in its process
+/// group, so they get the signals too.
 async fn stop(children: &mut [(String, tokio::process::Child)]) {
-    for (_, child) in children.iter() {
-        if let Some(pid) = child.id().and_then(|pid| i32::try_from(pid).ok()) {
-            // SAFETY: kill only sends a signal to the process this command started.
-            unsafe { libc::kill(pid, libc::SIGTERM) };
-        }
+    let target = |language: &str, child: &tokio::process::Child| {
+        let pid = child.id().and_then(|pid| i32::try_from(pid).ok())?;
+        Some(if language == "php" { -pid } else { pid })
+    };
+    let targets: Vec<Option<i32>> = children
+        .iter()
+        .map(|(language, child)| target(language, child))
+        .collect();
+    for pid in targets.iter().flatten() {
+        // SAFETY: kill only sends a signal to a process, or process group, this command started.
+        unsafe { libc::kill(*pid, libc::SIGTERM) };
     }
-    for (_, child) in children.iter_mut() {
+    for ((language, child), pid) in children.iter_mut().zip(targets) {
         if tokio::time::timeout(Duration::from_secs(35), child.wait())
             .await
             .is_err()
         {
             let _ = child.kill().await;
+        }
+        if language == "php"
+            && let Some(group) = pid
+        {
+            // The workers may outlive the server they belong to.
+            // SAFETY: as above.
+            unsafe { libc::kill(group, libc::SIGKILL) };
         }
     }
 }

@@ -7,6 +7,7 @@ import os, socket, subprocess, sys, time, urllib.error, urllib.request
 
 APP = os.environ["GO_APP"]
 MAIN, RUST = int(os.environ["SERVER_PORT"]), int(os.environ["MODULES_RUST_PORT"])
+PHP = int(os.environ["MODULES_PHP_PORT"])
 ROOT = f"http://127.0.0.1:{MAIN}"
 failed = []
 
@@ -32,9 +33,9 @@ def wait(condition, seconds=120):
     return condition()
 
 
-def get(path):
+def get(path, root=ROOT):
     try:
-        answer = urllib.request.build_opener().open(urllib.request.Request(ROOT + path), timeout=30)
+        answer = urllib.request.build_opener().open(urllib.request.Request(root + path), timeout=30)
     except urllib.error.HTTPError as error:
         answer = error
     except OSError as error:
@@ -52,6 +53,7 @@ companions = subprocess.Popen([APP, "module:serve"], stdout=log, stderr=subproce
 server = subprocess.Popen([APP, "serve"], stdout=log, stderr=subprocess.STDOUT)
 try:
     check("module:serve starts the Rust companion", wait(lambda: listens(RUST)))
+    check("module:serve starts the PHP companion", wait(lambda: listens(PHP)))
     check("the Go app starts", wait(lambda: listens(MAIN)))
 
     status, body = get("/blog")
@@ -83,6 +85,24 @@ try:
     check("module:migrate-status hands a Rust module to its companion", migrated.returncode == 0 and "_table" in migrated.stdout, migrated.stdout[-500:])
     missing = app("module:migrate", "Nothing", "--force")
     check("a module that doesn't exist is an error", missing.returncode != 0, missing.stdout[-300:])
+
+    status, body = get("/shop")
+    check("Shop, in PHP, answers at the Go app's address, with its host and scheme", status == 200 and "Shop, in PHP, for 127.0.0.1 over http" in body, f"{status} {body[:300]}")
+    status, _ = get("/shop", f"http://127.0.0.1:{PHP}")
+    check("the PHP companion refuses a request without the main app's secret", status == 421, str(status))
+    rolled = app("module:migrate-rollback", "Shop", "--force")
+    check("module:migrate-rollback hands a PHP module to the PHP companion", rolled.returncode == 0, rolled.stdout[-500:])
+    migrated = app("module:migrate", "Shop", "--force")
+    check("module:migrate hands a PHP module to the PHP companion", migrated.returncode == 0 and "create_products_table" in migrated.stdout, migrated.stdout[-500:])
+    disabled = app("module:disable", "Shop")
+    check("module:disable pauses a PHP module's queue in the PHP companion", disabled.returncode == 0 and "shop" in disabled.stdout.lower(), disabled.stdout[-500:])
+    status, _ = get("/shop")
+    check("a disabled PHP module answers 404 at once", status == 404, str(status))
+    enabled = app("module:enable", "Shop")
+    status, _ = get("/shop")
+    check("an enabled PHP module answers again", enabled.returncode == 0 and status == 200, f"{status} {enabled.stdout[-300:]}")
+    executed = app("module:exec", "php", "--", "module:list")
+    check("module:exec runs a command in the PHP companion", executed.returncode == 0 and "Shop" in executed.stdout, executed.stdout[-500:])
 finally:
     server.terminate()
     companions.terminate()
@@ -92,7 +112,7 @@ finally:
         except subprocess.TimeoutExpired:
             process.kill()
 
-stopped = companions.returncode == 0 and not listens(RUST)
+stopped = companions.returncode == 0 and not listens(RUST) and not listens(PHP)
 check("module:serve stops its companion when asked to stop", stopped, f"exit {companions.returncode}")
 if failed:
     print(open("go-app.log").read()[-3000:])

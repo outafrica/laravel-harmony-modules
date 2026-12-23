@@ -123,7 +123,7 @@ func (m *Modules) main(app *laravel.Registrar) (*mainApp, error) {
 		}
 		app.Migrations(statusesMigration(table))
 	}
-	for _, language := range []string{"rust"} {
+	for _, language := range []string{"rust", "php"} {
 		c, err := companionFor(language, env, cfg, folder)
 		if err != nil {
 			main.problem = err

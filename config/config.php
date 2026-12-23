@@ -450,4 +450,23 @@ return [
     |
     */
     'skip_broken_modules' => false,
+
+    /*
+    |--------------------------------------------------------------------------
+    | The PHP companion
+    |--------------------------------------------------------------------------
+    |
+    | Only for an app whose bootstrap/app.php calls PhpCompanion::configure():
+    | the PHP companion that runs the PHP modules of a Laravel Go or Laravel
+    | Rust app. The main app sets these when module:serve starts it. Elsewhere,
+    | as under php-fpm, set "path" and keep the main app's APP_KEY, which
+    | the secret follows from when "secret" is not set. "statuses" is
+    | "file:<path>" or "table:<name>", as the main app keeps module statuses.
+    |
+    */
+    'php-companion' => [
+        'secret' => env('MODULES_COMPANION_SECRET'),
+        'path' => env('MODULES_PATH'),
+        'statuses' => env('MODULES_STATUSES'),
+    ],
 ];

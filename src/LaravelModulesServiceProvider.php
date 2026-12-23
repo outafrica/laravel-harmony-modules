@@ -45,7 +45,10 @@ class LaravelModulesServiceProvider extends ModulesServiceProvider
 
         $this->callAfterResolving('blade.compiler', fn (BladeCompiler $blade) => $blade->if('module', fn (string $name) => module($name)));
 
-        CompanionRoutes::register($this->app);
+        // A PHP companion runs only the PHP modules; the Go or Rust app forwards the others itself.
+        if (! PhpCompanion::isOn($this->app)) {
+            CompanionRoutes::register($this->app);
+        }
 
         HealthIndicators::register($this->app, ['modules' => ModulesHealthIndicator::class]);
     }
@@ -59,6 +62,10 @@ class LaravelModulesServiceProvider extends ModulesServiceProvider
     public function register()
     {
         $this->mergeConfigFrom(__DIR__.'/../config/config.php', 'modules');
+
+        if (PhpCompanion::isOn($this->app)) {
+            PhpCompanion::adjust($this->app->make(ConfigRepository::class));
+        }
 
         $this->registerServices();
         $this->setupStubPath();

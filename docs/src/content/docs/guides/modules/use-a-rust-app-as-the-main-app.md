@@ -3,7 +3,7 @@ title: Use a Rust app as the main app
 description: Make a Laravel Rust app the main app, with its Rust modules compiled in and its Go modules in a companion that module:serve runs.
 ---
 
-At the end, a Laravel Rust app answers for all its modules: those in Rust are compiled into it, and those in Go run in a companion beside it, as they do beside a PHP app. PHP modules in a Rust app are still to come.
+At the end, a Laravel Rust app answers for all its modules: those in Rust are compiled into it, and those in Go run in a companion beside it, as they do beside a PHP app. For PHP modules, see [Run PHP modules in a Go or Rust app](/laravel-modules/guides/modules/run-php-modules-in-a-go-or-rust-app/).
 
 ## Add the modules
 

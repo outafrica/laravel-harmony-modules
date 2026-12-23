@@ -143,7 +143,7 @@ func TestExecRunsACommandInTheCompanion(t *testing.T) {
 
 	c.Command("module:exec rust -- queue:work --queue=payments").AssertExitCode(3).
 		AssertOutputContains("companion got: queue:work --queue=payments")
-	c.Command("module:exec php list").AssertFailed().AssertErrorOutputContains("there's no companion for php")
+	c.Command("module:exec python list").AssertFailed().AssertErrorOutputContains("there's no companion for python")
 }
 
 func TestDisableAndEnableChangeTheStatusAndTheQueue(t *testing.T) {
