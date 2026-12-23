@@ -153,6 +153,7 @@ export default defineConfig({
                             collapsed: true,
                             items: [
                                 'guides/production/deploy',
+                                'guides/production/laravel-cloud',
                                 'guides/production/prohibit-destructive-commands',
                                 'guides/production/health-checks',
                                 'guides/production/actuator-modules-endpoint',
