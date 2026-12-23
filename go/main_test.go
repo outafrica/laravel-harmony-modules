@@ -91,6 +91,24 @@ func TestAModuleInAnotherLanguageIsForwardedToItsCompanion(t *testing.T) {
 	c.Get("/paymentsx").AssertNotFound()
 }
 
+func TestTheCompanionsHeadersReplaceTheMainAppsOwn(t *testing.T) {
+	companions(t)
+	statuses(t, `{"Payments": true}`)
+	listen(t, func(w http.ResponseWriter, _ *http.Request) {
+		// Laravel Rust and Laravel Go set these themselves, as the main app's SecurityHeaders does.
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write([]byte("rust"))
+	})
+
+	res := mainClient(t).Get("/payments").AssertOK()
+	for name, want := range map[string]string{"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff"} {
+		if got := res.Header.Values(name); !slices.Equal(got, []string{want}) {
+			t.Errorf("%s is %q, want only the companion's %q", name, got, want)
+		}
+	}
+}
+
 func TestADisabledModuleAnswers404(t *testing.T) {
 	companions(t)
 	called := false
