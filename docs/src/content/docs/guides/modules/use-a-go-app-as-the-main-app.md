@@ -27,6 +27,10 @@ Run `./app module:serve` beside `./app serve`, under the same process manager. I
 
 In production, build the companion first and give its path in `MODULES_RUST_COMPANION`.
 
+Laravel Go reads the `.env` in the folder where it runs, and refuses some of a PHP app's settings, such as `LOG_CHANNEL=stack`. If the Go app shares a PHP app's modules, run it from its own folder, and point `MODULES_PATH` and `MODULES_STATUSES` at the PHP app's.
+
+`module:disable` pauses a module's queue in a cache that every process shares, so set `CACHE_STORE` to `database` or `redis`.
+
 ## Settings
 
 The settings are environment variables:

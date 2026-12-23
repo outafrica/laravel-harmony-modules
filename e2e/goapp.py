@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks a Laravel Go app with modules: Blog is compiled in, and Payments, in Rust, runs in the companion that
-./app module:serve starts. run.sh runs it with the app's settings in the environment, in the PHP app's folder, whose
-Modules folder and statuses file the Go app shares.
+./app module:serve starts. run.sh runs it with the app's settings in the environment, from its own folder, and it
+shares the PHP app's Modules folder and statuses file through MODULES_PATH and MODULES_STATUSES.
 """
 import os, socket, subprocess, sys, time, urllib.error, urllib.request
 
@@ -37,6 +37,9 @@ def get(path):
         answer = urllib.request.build_opener().open(urllib.request.Request(ROOT + path), timeout=30)
     except urllib.error.HTTPError as error:
         answer = error
+    except OSError as error:
+        # The app isn't answering: the checks fail, and the log below says why.
+        return 0, str(error)
     return answer.status, answer.read().decode("utf-8", "replace")
 
 

@@ -20,3 +20,4 @@ Design: harmony docs/plans/2026-12-23-go-rust-apps-design.md (approach A). Rust 
 - Laravel Go prints `Info`/`Success`/`Error` on standard error, and `Line` on standard output.
 - The e2e Go app runs in `env -i` with only the settings it needs: `run.sh` exports `CACHE_STORE=file`, which Go rejects.
 - `DATABASE_URL` for SQLite differs: Laravel Go takes the path as written, Laravel Rust decodes it (see `src/Support/DatabaseUrl.php`). The Go app encodes it for its Rust companion. The e2e app's folder has a space, which also has to be quoted in `go.mod`'s `replace` lines.
+- Laravel Go reads `.env` from the working folder (not `APP_BASE_PATH`) and refuses PHP's `LOG_CHANNEL=stack` and `DB_CONNECTION=sqlite`, so the e2e Go app runs from its own folder with `MODULES_PATH`/`MODULES_STATUSES` pointing at the PHP app's. The e2e wipes the database, so it runs the skeleton's cache-table migration before the Go app, whose `queue:pause` needs a shared `CACHE_STORE=database`.

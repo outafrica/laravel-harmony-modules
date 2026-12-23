@@ -101,9 +101,13 @@ for name in Refunds Comments; do
 done
 echo "programs that are already built work"
 
+# A cache that every process shares, so that module:disable can pause a module's queue. The database was wiped above.
+quietly php artisan migrate --force --path=database/migrations/0001_01_01_000001_create_cache_table.php
+
 # A Laravel Go app that shares this app's modules: Blog is compiled in, and Payments runs in the Rust companion,
-# which is already built. It gets only the settings it needs, as Rust and Go reject some of PHP's.
-goapp="$work/go app"
+# which is already built. It runs from its own folder, as Laravel Go reads the .env where it runs and rejects some of
+# PHP's settings, and gets only the settings it needs; MODULES_PATH and MODULES_STATUSES name this app's.
+goapp="$work/go app" here=$PWD
 mkdir "$goapp" && cp "$e2e/goapp/main.go" "$goapp/"
 cat > "$goapp/go.mod" <<EOF
 module goapp
@@ -126,10 +130,11 @@ case $DB_CONNECTION in
     mysql) database_url="mysql://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_DATABASE" ;;
     pgsql) database_url="postgres://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_DATABASE?sslmode=disable" ;;
 esac
-env -i PATH="$PATH" HOME="$HOME" GO_APP="$goapp/app" APP_BASE_PATH="$PWD" APP_ENV=local APP_KEY="$(sed -n 's/^APP_KEY=//p' .env)" \
-    APP_URL=http://127.0.0.1:8795 SERVER_PORT=8795 MODULES_RUST_PORT=8796 MODULES_RUST_COMPANION="$MODULES_RUST_COMPANION" \
+(cd "$goapp" && env -i PATH="$PATH" HOME="$HOME" GO_APP="$goapp/app" APP_BASE_PATH="$goapp" MODULES_PATH="$here/Modules" \
+    MODULES_STATUSES="file:$here/modules_statuses.json" APP_ENV=local APP_KEY="$(sed -n 's/^APP_KEY=//p' "$here/.env")" \
+    APP_URL=http://127.0.0.1:8795 SERVER_PORT=8795 MODULES_RUST_PORT=8796 MODULES_RUST_COMPANION="$MODULES_RUST_COMPANION" CACHE_STORE=database \
     DATABASE_URL="$database_url" ${GOCOVERDIR:+GOCOVERDIR="$GOCOVERDIR"} ${LLVM_PROFILE_FILE:+LLVM_PROFILE_FILE="$LLVM_PROFILE_FILE"} \
-    python3 "$e2e/goapp.py"
+    python3 "$e2e/goapp.py")
 
 if [ -n "$coverage" ]; then
     go tool covdata textfmt -i="$coverage/go" -o "$coverage/go.out"
