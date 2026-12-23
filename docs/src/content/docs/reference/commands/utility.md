@@ -32,6 +32,30 @@ This command has no options.
 - The command creates `paths.modules` (default `Modules`) and `paths.assets` (default `public/modules`), with the permissions `0755`.
 - A directory that exists prints `Modules directory already exists` or `Assets directory already exists`. The command exits with `0` in both cases.
 
+## module:statuses-table
+
+Creates the migration for the table of the database activator, which keeps module statuses for every server of the app.
+
+```bash
+php artisan module:statuses-table
+php artisan migrate
+```
+
+**Arguments**
+
+This command has no arguments.
+
+**Options**
+
+This command has no options.
+
+**Notes**
+
+- The table is `activators.database.table` (default `module_statuses`), with the columns `name`, `enabled` and `updated_at`. The migration goes in `database/migrations`.
+- The migration copies the statuses in `activators.database.statuses-file` (default `modules_statuses.json`) into the table.
+- A migration for the table that exists already stops the command, as with Laravel's `session:table`.
+- Then set `'activator' => 'database'`. See [The database activator](/laravel-modules/concepts/status-and-activators/#the-database-activator-for-several-servers).
+
 ## module:composer-update
 
 Rewrites the legacy `autoload.psr-4` entry of a module `composer.json` so that the module namespace maps to the app folder.

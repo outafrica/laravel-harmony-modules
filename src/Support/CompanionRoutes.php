@@ -14,7 +14,10 @@ use Nwidart\Modules\Http\ForwardToCompanion;
 use Nwidart\Modules\Module;
 
 /**
- * Gives every enabled module in another language the addresses below its prefix, and below the same name in /api.
+ * Gives every module in another language the addresses below its prefix, and below the same name in /api.
+ *
+ * A disabled module has its routes too, and ForwardToCompanion answers 404 while it is disabled, so
+ * enabling or disabling a module counts at once, also with cached routes and on every server.
  */
 class CompanionRoutes
 {
@@ -33,20 +36,28 @@ class CompanionRoutes
 
         $owners = [];
 
-        foreach ($app->make(RepositoryInterface::class)->allEnabled() as $module) {
+        $repository = $app->make(RepositoryInterface::class);
+
+        // Enabled modules first: a disabled module must not stop the app, or take an enabled module's prefix.
+        foreach ([...$repository->allEnabled(), ...$repository->allDisabled()] as $module) {
             /** @var Module $module */
             if ($module->isPhp()) {
                 continue;
             }
 
             $prefix = $module->get('routes')['prefix'] ?? null;
+            $problem = match (true) {
+                ! self::isValid($prefix) => 'is missing or not valid. Use letters, digits, "-" and "_", and not "api"',
+                isset($owners[$prefix]) => "[{$prefix}] also belongs to module [{$owners[$prefix]}]",
+                default => null,
+            };
 
-            if (! self::isValid($prefix)) {
-                throw CompanionNotConfigured::prefix($module->getName(), 'is missing or not valid. Use letters, digits, "-" and "_", and not "api"');
+            if ($problem !== null && $module->isDisabled()) {
+                continue;
             }
 
-            if (isset($owners[$prefix])) {
-                throw CompanionNotConfigured::prefix($module->getName(), "[{$prefix}] also belongs to module [{$owners[$prefix]}]");
+            if ($problem !== null) {
+                throw CompanionNotConfigured::prefix($module->getName(), $problem);
             }
 
             $owners[$prefix] = $module->getName();

@@ -131,6 +131,7 @@ Commands for setup, autoload rewriting, version 5 status migration, PHPUnit cove
 | Command | Purpose |
 | --- | --- |
 | [`module:setup`](/laravel-modules/reference/commands/utility/#modulesetup) | Creates the modules directory and the public assets directory when they do not exist. |
+| [`module:statuses-table`](/laravel-modules/reference/commands/utility/#modulestatuses-table) | Creates the migration for the table of the database activator, for apps on several servers. |
 | [`module:composer-update`](/laravel-modules/reference/commands/utility/#modulecomposer-update) | Rewrites the legacy `autoload.psr-4` entry of a module `composer.json` so that the module namespace maps to the app folder. |
 | [`module:v6:migrate`](/laravel-modules/reference/commands/utility/#modulev6migrate) | Copies the `active` field of each `module.json` (the version 5 way to store the status) into the activator. |
 | [`module:update-phpunit-coverage`](/laravel-modules/reference/commands/utility/#moduleupdate-phpunit-coverage) | Syncs `<source><include>` in `phpunit.xml` with the app folders of enabled modules. |

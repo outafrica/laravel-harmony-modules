@@ -45,6 +45,25 @@ Commit `modules_statuses.json` when every environment should run the same module
 
 Either way, a missing file leaves every module disabled. See [Enable and disable modules](/laravel-modules/guides/modules/enable-and-disable-modules/) for commands and [Deploy an application that uses modules](/laravel-modules/guides/production/deploy/) for deploy practices. That guide recommends committing the file.
 
+## The database activator, for several servers
+
+The statuses file lives on each server, so `module:disable` on one server leaves the module enabled on the others. The database activator keeps the statuses in a table instead:
+
+```bash
+php artisan module:statuses-table
+php artisan migrate
+```
+
+Then set `'activator' => 'database'` in `config/modules.php`. The migration copies the statuses in `modules_statuses.json` into the table, so the switch keeps them.
+
+- It reads the table once per request, queued job or command. Octane servers and queue workers read it again for each request and job.
+- Rust and Go modules have their routes whether enabled or disabled, and answer 404 while disabled. So a change counts on every server at the next request, even with cached routes.
+- PHP modules load their providers when the app boots, so a change counts at the next request on servers without cached config or routes. On servers with them, run `php artisan optimize` again, as with the file activator.
+- After each change it writes a copy to `modules_statuses.json`, because the Vite module loader and `module:update-phpunit-coverage` read that file.
+- Until the table exists, it reads `modules_statuses.json`, and enabling or disabling a module stops with a message saying how to make the table.
+
+Settings are under `activators.database`: `connection` (the default connection when `null`), `table` and `statuses-file`.
+
 ## What a status changes
 
 The package reads module status during registration. See [How modules boot](/laravel-modules/concepts/how-modules-boot/).

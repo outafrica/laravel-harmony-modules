@@ -11,6 +11,7 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\RouteCollection;
 use Nwidart\Modules\Companion;
 use Nwidart\Modules\Exceptions\CompanionNotConfigured;
 use Nwidart\Modules\Support\CompanionRoutes;
@@ -118,6 +119,30 @@ class ForwardToCompanionTest extends BaseTestCase
 
         $this->get('/payments')->assertNotFound();
         $this->assertSame([], $this->sent);
+    }
+
+    public function test_a_module_disabled_when_the_routes_were_made_is_reachable_once_enabled()
+    {
+        $this->artisan('module:disable', ['module' => ['Payments']]);
+        $this->app['router']->setRoutes(new RouteCollection);
+        CompanionRoutes::register($this->app);
+
+        $this->artisan('module:enable', ['module' => ['Payments']]);
+        $this->answer();
+        $this->get('/payments')->assertOk();
+        $this->assertSame('/payments', $this->request()->getUri()->getPath());
+    }
+
+    public function test_a_disabled_module_with_a_wrong_prefix_does_not_stop_the_app()
+    {
+        $this->artisan('module:disable', ['module' => ['Blog']]);
+        $this->setting('Blog', ['routes' => ['prefix' => 'payments']]);
+        $this->app['router']->setRoutes(new RouteCollection);
+        CompanionRoutes::register($this->app);
+
+        $this->answer();
+        $this->get('/payments')->assertOk();
+        $this->assertSame(8701, $this->request()->getUri()->getPort());
     }
 
     public function test_the_visitor_cannot_set_what_the_app_says_about_them()

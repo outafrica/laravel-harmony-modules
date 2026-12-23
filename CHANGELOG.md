@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Adds the database activator, `'activator' => 'database'`, and `module:statuses-table` to make its table: module statuses for apps on several servers. Its migration copies the statuses of `modules_statuses.json`
+- Rust and Go modules now have their routes while disabled, and answer 404 until enabled, so enabling a module counts at once with cached routes too
 - Adds `versions` to the config: the one version of Rust, Go, Laravel Rust and Laravel Go for every module in those languages. `module:make` writes them, a module that asks for another one stops its companion with a message that names it, and `module:companion` writes them into the companion and every module
 - Rolls back Go modules with the released Laravel Go 0.5.0, instead of our version of it. A Go module now gives its migrations from a `Migrations` method, as `modules.Migration`, which has the `Down` that Laravel's `db.Migration` lacks
 - Adds `ProhibitDestructiveCommands` to the Go package, in place of the config field that only our version of Laravel Go had
