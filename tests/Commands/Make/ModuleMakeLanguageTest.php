@@ -70,7 +70,9 @@ class ModuleMakeLanguageTest extends BaseTestCase
         $this->assertSame('go', $this->app[RepositoryInterface::class]->findOrFail('Blog')->getLanguage());
         $this->assertStringContainsString('module modules/blog', $this->read('Blog/go.mod'));
         $this->assertStringContainsString('package blog', $this->read('Blog/module.go'));
-        $this->assertStringContainsString('app.Migrations(migrations.All...)', $this->read('Blog/module.go'));
+        $this->assertStringContainsString('func (Module) Migrations() []modules.Migration { return migrations.All }', $this->read('Blog/module.go'));
+        $this->assertStringContainsString('github.com/outafrica/laravel-harmony-modules/go v0.0.0', $this->read('Blog/go.mod'));
+        $this->assertStringNotContainsString('go-framework', $this->read('Blog/go.mod'));
         $this->assertStringContainsString('func (Module) Seeders() []laravel.Seeder { return seeders.All }', $this->read('Blog/module.go'));
         $this->assertMatchesRegularExpression(
             '/\{Name: "(\d{4}_\d\d_\d\d_\d{6}_create_blog_items_table)", Run: createBlogItemsTable, Down: createBlogItemsTableDown\},/',
@@ -120,7 +122,7 @@ class ModuleMakeLanguageTest extends BaseTestCase
         $this->assertSame(0, $this->artisan('module:make-migration', ['name' => 'create_posts_table', 'module' => 'Blog']));
 
         $this->assertStringContainsString('Run: createPostsTable', $this->read('Blog/database/migrations/migrations.go'));
-        $this->assertStringContainsString('app.Migrations(migrations.All...)', $this->printed());
+        $this->assertStringContainsString('func (Module) Migrations() []modules.Migration { return migrations.All }', $this->printed());
     }
 
     public function test_make_migration_refuses_what_it_cannot_write_in_another_language()
@@ -201,6 +203,21 @@ class ModuleMakeLanguageTest extends BaseTestCase
         $this->assertStringContainsString('github.com/mine/package v1.0.0', $mod);
         $this->assertSame(1, substr_count($mod, 'modules/blog v0.0.0'));
         $this->assertSame(1, substr_count($mod, 'modules/comments => ../../Comments'));
+    }
+
+    public function test_a_companion_made_with_0_1_stops_using_our_laravel_go()
+    {
+        $this->make('Blog', 'go');
+        file_put_contents(base_path('modules/.runtime/go/go.mod'), "module companion\n\ngo 1.27\n\nrequire go.laravel.com v0.3.0\n\n"
+            ."// No release of Laravel Go has Down yet: https://github.com/laravel/go-framework/pull/680\n"
+            ."replace go.laravel.com => github.com/outafrica/go-framework v0.0.0-20261213160710-2be65b5b948f\n");
+
+        $this->make('Comments', 'go');
+
+        $mod = $this->read('.runtime/go/go.mod');
+        $this->assertStringNotContainsString('go-framework', $mod);
+        $this->assertStringNotContainsString('Down yet', $mod);
+        $this->assertStringContainsString('modules/comments => ../../Comments', $mod);
     }
 
     public function test_deleting_a_module_takes_it_out_of_the_companion()

@@ -7,7 +7,6 @@ What Laravel Harmony Modules plans for the year to December 2027, and what it wo
 **Modules in Rust and Go**
 
 - Support more commands for modules in Rust and Go, starting with the options that now stop with a message: `--database`, `--pretend` and `--subpath` on the migration commands.
-- Move Go modules back to the released Laravel Go once it has `Down` on migrations. The [proposal](https://github.com/laravel/go-framework/pull/680) is open. Until then, generated `go.mod` files use the project's own copy of the framework.
 - Support each new release of Laravel PHP, Laravel Rust and Laravel Go within a month of it coming out.
 
 **Keeping up with nWidart/laravel-modules**

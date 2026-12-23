@@ -31,37 +31,63 @@ import (
 
 // Module is a module written in Go. Name is its folder's name.
 //
-// A Package with a Seeders method has seeders, which module:seed runs:
+// A Package with a Migrations method has migrations that can be rolled back,
+// and one with a Seeders method has seeders, which module:seed runs:
 //
+//	func (Module) Migrations() []modules.Migration { return migrations.All }
 //	func (Module) Seeders() []laravel.Seeder { return seeders.All }
 type Module struct {
 	Name    string
 	Package laravel.Package
 }
 
+// Modules is the package that adds modules to an app.
+type Modules struct {
+	modules    modules
+	companion  bool
+	prohibited bool
+}
+
 type modules []Module
 
-// companion is the modules of an app that only answers another app.
-type companion struct{ modules }
-
 // New returns a package that adds the modules to the app.
-func New(list ...Module) laravel.Package { return modules(list) }
+func New(list ...Module) *Modules { return &Modules{modules: list} }
 
 // Companion returns the modules of a companion: an app beside the main one,
 // which passes web requests on to it. It only answers requests that carry the
 // secret in MODULES_COMPANION_SECRET, which php artisan module:serve sets, and
 // answers none without one. It believes what the main app says about the
 // visitor.
-func Companion(list ...Module) laravel.Package { return companion{list} }
+func Companion(list ...Module) *Modules { return &Modules{modules: list, companion: true} }
 
-func (c companion) Register(app *laravel.Registrar) error {
-	secret := app.Env().String("MODULES_COMPANION_SECRET", "")
-	app.Middleware(func(m *laravel.Middleware) {
-		m.Proxies = []string{"127.0.0.1"}
-		m.Global.Prepend(onlyTheMainApp(secret))
-	})
+// ProhibitDestructiveCommands makes module:migrate-rollback and
+// module:migrate-reset refuse to run, even with --force, as PHP's
+// Module::prohibitDestructiveCommands() does. Laravel Go's own migrate:fresh
+// still runs.
+func (m *Modules) ProhibitDestructiveCommands(prohibit bool) *Modules {
+	m.prohibited = prohibit
 
-	return c.modules.Register(app)
+	return m
+}
+
+func (m *Modules) Register(app *laravel.Registrar) error {
+	if m.companion {
+		secret := app.Env().String("MODULES_COMPANION_SECRET", "")
+		app.Middleware(func(middleware *laravel.Middleware) {
+			middleware.Proxies = []string{"127.0.0.1"}
+			middleware.Global.Prepend(onlyTheMainApp(secret))
+		})
+	}
+	for _, module := range m.modules {
+		app.Packages(module.Package)
+		if own, ok := module.Package.(migrated); ok {
+			app.Migrations(laravelMigrations(own.Migrations())...)
+		}
+	}
+	shared := command{modules: m.modules, env: app.Env(), prohibited: m.prohibited}
+	app.Commands(&migrate{command: shared}, &rollback{command: shared}, &reset{command: shared}, &status{command: shared}, &seed{command: shared})
+
+	return nil
 }
 
 // onlyTheMainApp refuses a request without the secret.
@@ -79,16 +105,6 @@ func (secret onlyTheMainApp) Handle(r *web.Request, next web.Next) *web.Response
 	return next(r)
 }
 
-func (m modules) Register(app *laravel.Registrar) error {
-	for _, module := range m {
-		app.Packages(module.Package)
-	}
-	shared := command{modules: m, env: app.Env()}
-	app.Commands(&migrate{command: shared}, &rollback{command: shared}, &reset{command: shared}, &status{command: shared}, &seed{command: shared})
-
-	return nil
-}
-
 // seeded is a module's Package that has seeders.
 type seeded interface {
 	Seeders() []laravel.Seeder
@@ -97,9 +113,10 @@ type seeded interface {
 // command is what the commands share: they take one module, and hand a module
 // in another language to its companion. Those with force ask in production.
 type command struct {
-	modules modules
-	env     *config.Env
-	force   bool
+	modules    modules
+	env        *config.Env
+	prohibited bool
+	force      bool
 }
 
 func (*command) Arguments() []laravel.Argument {
@@ -145,24 +162,32 @@ func (m *command) confirmed(ctx context.Context, c *console.Console) error {
 	return nil
 }
 
-// migrations returns what one module registers on its own. Two modules with a
-// migration of the same name are an error. The migrator only sees one of them
-// here, and would take its migration as already run.
-func (m *command) migrations(cfg *config.Config, name string) ([]db.Migration, error) {
-	registered := map[string][]db.Migration{}
+// migrations returns one module's migrations: those of its Migrations method,
+// and any its Register method adds to the app, which have no Down. Two modules
+// with a migration of the same name are an error. The migrator only sees one
+// of them here, and would take its migration as already run.
+func (m *command) migrations(cfg *config.Config, name string) ([]Migration, error) {
+	registered := map[string][]Migration{}
 	for _, module := range m.modules {
-		migrations, err := laravel.Migrations(laravel.Options{Config: cfg, Env: m.env, Packages: []laravel.Package{module.Package}})
+		var list []Migration
+		if own, ok := module.Package.(migrated); ok {
+			list = own.Migrations()
+		}
+		added, err := laravel.Migrations(laravel.Options{Config: cfg, Env: m.env, Packages: []laravel.Package{module.Package}})
 		if err != nil {
 			return nil, err
 		}
-		registered[module.Name] = migrations
+		for _, migration := range added {
+			list = append(list, Migration{Name: migration.Name, Run: migration.Run, NoTransaction: migration.NoTransaction})
+		}
+		registered[module.Name] = list
 	}
 	for _, module := range m.modules {
 		if module.Name == name {
 			continue
 		}
 		for _, migration := range registered[module.Name] {
-			if slices.ContainsFunc(registered[name], func(own db.Migration) bool { return own.Name == migration.Name }) {
+			if slices.ContainsFunc(registered[name], func(own Migration) bool { return own.Name == migration.Name }) {
 				return nil, fmt.Errorf("the modules `%s` and `%s` both have a migration named `%s`", name, module.Name, migration.Name)
 			}
 		}
@@ -171,10 +196,10 @@ func (m *command) migrations(cfg *config.Config, name string) ([]db.Migration, e
 	return registered[name], nil
 }
 
-// migrator calls act with a migrator of the named module's migrations, once
-// someone agrees in production. In another language, the module's companion
-// runs the command called name instead, with the options.
-func (m *command) migrator(ctx context.Context, c *console.Console, name string, options []string, act func(migrator db.Migrator) error) error {
+// migrator calls act with the named module's migrations, once someone agrees
+// in production. In another language, the module's companion runs the command
+// called name instead, with the options.
+func (m *command) migrator(ctx context.Context, c *console.Console, name string, options []string, act func(migrations []Migration) error) error {
 	module, err := m.find(ctx, c, name, options)
 	if module == nil {
 		return err
@@ -187,19 +212,24 @@ func (m *command) migrator(ctx context.Context, c *console.Console, name string,
 		return err
 	}
 
-	return act(db.Migrator{DB: db.From(ctx), Migrations: migrations})
+	return act(migrations)
 }
 
-// prohibited says whether the commands that undo migrations are prohibited,
+// forbidden says whether the commands that undo migrations are prohibited,
 // and says so when they are.
-func prohibited(ctx context.Context, c *console.Console) bool {
-	if config.From(ctx).Database.ProhibitDestructiveCommands {
+func (m *command) forbidden(c *console.Console) bool {
+	if m.prohibited {
 		c.Warn("This command is prohibited from running in this environment.")
 
 		return true
 	}
 
 	return false
+}
+
+// undoer rolls back the migrations, and says which one it is starting.
+func (*command) undoer(ctx context.Context, c *console.Console, migrations []Migration) undoer {
+	return undoer{conn: db.From(ctx), migrations: migrations, starting: func(name string) { c.Step("Rolling back `" + name + "`...") }}
 }
 
 func rolledBack(c *console.Console, undone int) {
@@ -218,7 +248,8 @@ func (*migrate) Description() string         { return "Run one module's pending 
 func (m *migrate) Flags(flags *flag.FlagSet) { m.forced(flags) }
 
 func (m *migrate) Run(ctx context.Context, c *console.Console) error {
-	return m.migrator(ctx, c, m.Name(), nil, func(migrator db.Migrator) error {
+	return m.migrator(ctx, c, m.Name(), nil, func(migrations []Migration) error {
+		migrator := db.Migrator{DB: db.From(ctx), Migrations: laravelMigrations(migrations)}
 		migrator.Starting = func(name string) { c.Step("Migrating `" + name + "`...") }
 		ran, err := migrator.Migrate(ctx)
 		switch {
@@ -258,7 +289,7 @@ func (r *rollback) Flags(flags *flag.FlagSet) {
 }
 
 func (r *rollback) Run(ctx context.Context, c *console.Console) error {
-	if prohibited(ctx, c) {
+	if r.forbidden(c) {
 		return console.Exit(1)
 	}
 	var options []string
@@ -266,9 +297,8 @@ func (r *rollback) Run(ctx context.Context, c *console.Console) error {
 		options = append(options, "--step="+strconv.Itoa(r.step))
 	}
 
-	return r.migrator(ctx, c, r.Name(), options, func(migrator db.Migrator) error {
-		migrator.Starting = func(name string) { c.Step("Rolling back `" + name + "`...") }
-		undone, err := migrator.Rollback(ctx, r.step)
+	return r.migrator(ctx, c, r.Name(), options, func(migrations []Migration) error {
+		undone, err := r.undoer(ctx, c, migrations).rollback(ctx, r.step)
 		if err != nil {
 			return err
 		}
@@ -287,25 +317,19 @@ func (*reset) Description() string         { return "Undo every one of a module'
 func (r *reset) Flags(flags *flag.FlagSet) { r.forced(flags) }
 
 func (r *reset) Run(ctx context.Context, c *console.Console) error {
-	if prohibited(ctx, c) {
+	if r.forbidden(c) {
 		return console.Exit(1)
 	}
 
-	return r.migrator(ctx, c, r.Name(), nil, func(migrator db.Migrator) error {
-		statuses, err := migrator.Status(ctx)
+	return r.migrator(ctx, c, r.Name(), nil, func(migrations []Migration) error {
+		undoer := r.undoer(ctx, c, migrations)
+		ran, err := undoer.ran(ctx)
 		if err != nil {
 			return err
 		}
-		ran := 0
-		for _, status := range statuses {
-			if status.Registered && status.Batch > 0 {
-				ran++
-			}
-		}
 		undone := 0
 		if ran > 0 {
-			migrator.Starting = func(name string) { c.Step("Rolling back `" + name + "`...") }
-			if undone, err = migrator.Rollback(ctx, ran); err != nil {
+			if undone, err = undoer.rollback(ctx, ran); err != nil {
 				return err
 			}
 		}
@@ -341,7 +365,7 @@ func (s *status) Run(ctx context.Context, c *console.Console) error {
 	if err != nil {
 		return err
 	}
-	statuses, err := db.Migrator{DB: db.From(ctx), Migrations: migrations}.Status(ctx)
+	statuses, err := db.Migrator{DB: db.From(ctx), Migrations: laravelMigrations(migrations)}.Status(ctx)
 	if err != nil {
 		return err
 	}

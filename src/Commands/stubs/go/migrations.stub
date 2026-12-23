@@ -2,8 +2,9 @@
 // php artisan module:make-migration writes each one and adds it to All.
 package migrations
 
-import "go.laravel.com/db"
+import modules "github.com/outafrica/laravel-harmony-modules/go"
 
-// All are the module's migrations, which run in name order.
-var All = []db.Migration{
+// All are the module's migrations, which run in name order. Down undoes each
+// one, for php artisan module:migrate-rollback $NAME$.
+var All = []modules.Migration{
 $ENTRY$}

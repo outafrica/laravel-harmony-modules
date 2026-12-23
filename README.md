@@ -161,7 +161,21 @@ A rollback stops before it undoes anything if one of the migrations has no `down
 
 ### A Go module
 
-`Down` is a field of Laravel's own `db.Migration`. It is [proposed to Laravel Go](https://github.com/laravel/go-framework/pull/680) and not in a release, so the generated `go.mod` files use [our version of the framework](https://github.com/outafrica/go-framework) for now.
+A Go module gives its migrations from a `Migrations` method, as `modules.Migration`: Laravel's `db.Migration` with a `Down`. `php artisan module:make-migration` writes each one and lists it in `database/migrations`.
+
+```go
+func (Module) Migrations() []modules.Migration { return migrations.All }
+```
+
+```go
+var All = []modules.Migration{
+	{Name: "2026_12_23_120000_create_orders_table", Run: createOrdersTable, Down: createOrdersTableDown},
+}
+```
+
+Laravel's own `migrate` runs them like any other migration. `module:migrate-rollback` and `module:migrate-reset` undo them with `Down`, in the same `migrations` table and under the same lock as Laravel's `migrate`, so a rollback and a deploy's migrate never run at once. A rollback stops before it undoes anything if one of the migrations has no `Down`. It works with Laravel Go as released. Laravel keeps the lock's name hidden, so each new Laravel Go release needs a test run first.
+
+A Go app that adds modules with `modules.New` can refuse those two commands with `modules.New(...).ProhibitDestructiveCommands(true)`. In a companion, `php artisan` already checks `Module::prohibitDestructiveCommands()` before it hands the command over.
 
 ### Tests
 
