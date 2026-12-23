@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Adds a guide to deploying Rust and Go modules to Laravel Cloud. It follows Cloud's documentation and hasn't been tried on Cloud.
 - Gives Rust and Go modules the `vite.config.js` and `resources/assets` of a PHP module, so the app's Vite build takes their assets, and links a companion's `public` folder to the app's, so Laravel Rust's and Laravel Go's Vite helpers read the app's manifest. Run `module:companion` for a companion made before
 - Pauses the queue of a Rust or Go module in its companion when `module:disable` disables it, and continues it on `module:enable`. The queue is named after the module in lower case
 - Adds `--wait` and `--timeout` to `module:disable`: it waits for running requests, then for the module's reserved jobs on a `database` or `redis` queue

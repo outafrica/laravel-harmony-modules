@@ -163,6 +163,8 @@ Keep `php artisan module:serve` running with a process manager such as Superviso
 
 Set `APP_URL` to your app's real address. In production, Rust and Go refuse requests for any other host.
 
+On Laravel Cloud, compile the companions in the build commands and run `module:serve` as a background process on the App cluster: see [Deploy to Laravel Cloud](docs/src/content/docs/guides/production/laravel-cloud.mdx). That guide hasn't been tried on Cloud yet.
+
 PHP waits while a module answers, so a slow module keeps a PHP worker busy. It gives up after 60 seconds without data. Change `timeout` under `companions` in `config/modules.php`.
 
 ### A Rust module

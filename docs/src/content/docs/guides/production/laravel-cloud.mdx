@@ -1,0 +1,101 @@
+---
+title: Deploy to Laravel Cloud
+description: Deploy a PHP application with modules in Rust or Go to Laravel Cloud, building the companions in Cloud's build commands. Untested.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+At the end, a PHP application with modules in Rust or Go runs on [Laravel Cloud](https://cloud.laravel.com): its build commands compile the companions, a background process runs them next to PHP, and the modules' pages, jobs and migrations work. An application with PHP modules only needs nothing from this page: follow [Deploy an application that uses modules](/laravel-modules/guides/production/deploy/).
+
+<Aside type="caution" title="Untested">
+This guide follows Laravel Cloud's documentation and has not been tried on Cloud. If a step fails, [open an issue](https://github.com/outafrica/laravel-harmony-modules/issues) with the step and Cloud's log, and we'll fix the guide.
+</Aside>
+
+## Before you start
+
+Cloud resets each replica's files on every deployment, and each replica has its own. Keep everything that changes at runtime in the database or Redis:
+
+- **Module status:** use the [database activator](/laravel-modules/concepts/status-and-activators/), so `module:enable` and `module:disable` reach every replica and survive deployments. With the file activator, `modules_statuses.json` only changes through a commit.
+- **Sessions:** set `SESSION_DRIVER` to `database` or `redis`. A request can reach any replica.
+- **The companions' cache:** set `CACHE_STORE` to `database` or `redis` under `companions.<language>.environment` in `config/modules.php`, so `module:disable` can pause a module's queue. See [A module in Rust or Go](/laravel-modules/guides/modules/enable-and-disable-modules/#a-module-in-rust-or-go).
+- **`APP_URL`:** set it to the environment's real address. In production, Rust and Go refuse requests for any other host.
+
+## Set up the environment
+
+<Steps>
+
+1. **Build commands.** Cloud's PHP image has no Go or Rust, so download them in the build and compile the companions there. Files written by build commands are kept in the deployment. Use the versions in `versions` in `config/modules.php`:
+
+   ```bash title="Build commands"
+   composer install --no-dev --optimize-autoloader
+   npm ci && npm run build
+
+   # The Go companion
+   arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+   curl -fsSL "https://go.dev/dl/go1.27.5.linux-$arch.tar.gz" | tar -xz -C "$HOME"
+   (cd Modules/.runtime/go && "$HOME/go/bin/go" build -mod=mod -o companion .)
+
+   # The Rust companion
+   curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.99
+   (cd Modules/.runtime/rust && "$HOME/.cargo/bin/cargo" build --release)
+   ```
+
+   Keep only the languages your modules use. Build commands must finish within 15 minutes: a Rust build is the one that may come near it.
+
+2. **Environment variables.** Point the package at the compiled programs, so it doesn't try to compile them at runtime. The paths are relative to each companion's folder:
+
+   ```ini title="Environment variables"
+   MODULES_GO_COMPANION=./companion
+   MODULES_RUST_COMPANION=./target/release/companion
+   ```
+
+3. **Deploy commands.** They run before the new deployment goes live:
+
+   ```bash title="Deploy commands"
+   php artisan migrate --force
+   php artisan module:migrate --force
+   ```
+
+4. **Background processes on the App cluster.** Add a custom process with the command `php artisan module:serve`, and one process. It runs both companions, each on its own port at `127.0.0.1`, and Cloud starts it again if it stops.
+
+   Put it on the App cluster, not on a worker cluster: PHP reaches the companions at `localhost`, and a worker cluster is a different machine.
+
+5. **Queue workers for modules with jobs.** Add one custom process per language, on the App cluster or a worker cluster:
+
+   ```bash
+   php artisan module:exec go -- queue:work --queue=blog,default
+   ```
+
+   A module's queue is named after it in lower case.
+
+</Steps>
+
+## Disable a module
+
+Run `php artisan module:disable Blog --wait` from the environment's Commands tab. With the database activator, every replica answers 404 for the module at once, and `--wait` holds the command until its running requests and jobs are done.
+
+## Check the result
+
+After a deployment, run these from the Commands tab:
+
+```bash
+php artisan module:list
+php artisan module:migrate-status
+```
+
+Then open a page of each module in Rust or Go. If a page answers 502, look for the companion's output in the background process's log.
+
+## Limits
+
+- **Rust or Go applications with PHP modules** are not covered: Cloud's Go and Rust images have no PHP.
+- **The architecture** Cloud builds for isn't in its documentation. The build commands above read it with `uname -m`.
+- **Rust needs a C linker** to build. Cloud's documentation doesn't say whether its PHP image has one. If the build reports that `cc` is missing, or takes too long, build the Rust companion in your CI for Linux instead, commit it or fetch it in the build commands, and set `MODULES_RUST_COMPANION` to its path.
+- **Each process runs on every replica,** so a queue worker on the App cluster runs once per replica.
+
+## Related
+
+- [Deploy an application that uses modules](/laravel-modules/guides/production/deploy/)
+- [Enable and disable modules](/laravel-modules/guides/modules/enable-and-disable-modules/)
+- [Module status and activators](/laravel-modules/concepts/status-and-activators/)
+- [`module:exec`](/laravel-modules/reference/commands/utility/#moduleexec)
+- [Laravel Cloud: workers](https://laravel.com/cloud/docs/workers) and [environments](https://laravel.com/cloud/docs/environments)
