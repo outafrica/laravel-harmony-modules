@@ -105,6 +105,24 @@ check('--all rolls back every module, in every language', $status === 0 && ran()
 [$output, $status] = artisan('module:migrate --all --force');
 check('--all migrates every module, in every language', $status === 0 && ran() === tables(...$names), $output.json_encode(ran()));
 
+// A PHP migration with the name of one of Blog's, in Go, would be taken as run.
+$blog = basename((string) current(glob('Modules/Blog/database/migrations/*_create_blog_items_table.go')), '.go');
+$copy = "Modules/Shop/database/migrations/{$blog}.php";
+// Reset first: with the copy in place, Shop's reset would take Blog's record for its own.
+artisan('module:migrate-reset Shop --force');
+file_put_contents($copy, '<?php return new class extends Illuminate\\Database\\Migrations\\Migration {};');
+[$output, $status] = artisan('module:migrate Shop --force');
+check('Shop: a migration named like one in a Go module stops module:migrate', $status !== 0 && str_contains($output, "Module [Shop] and module [Blog] both have a migration named [{$blog}].") && ran() === array_values(array_diff(tables(...$names), $modules['Shop'])), $output.json_encode(ran()));
+unlink($copy);
+artisan('module:migrate Shop --force');
+
+artisan('module:migrate-rollback Blog --force');
+[$output, $status] = artisan('module:migrate Blog --seed --force');
+check('Blog: module:migrate --seed migrates and seeds a Go module', $status === 0 && ran() === tables(...$names) && preg_match('/Database seeded|has no seeders/', $output) === 1, $output.json_encode(ran()));
+
+[$output, $status] = artisan('module:exec go -- migrate:status');
+check('module:exec runs a command of Laravel Go in the Go companion', $status === 0 && str_contains($output, $blog), $output);
+
 foreach (['Payments' => 'Refunds', 'Blog' => 'Comments'] as $name => $other) {
     artisan("module:migrate-rollback $name --force");
     [$output, $status] = artisan("module:delete $name --force");

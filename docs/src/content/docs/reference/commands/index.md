@@ -135,3 +135,4 @@ Commands for setup, autoload rewriting, version 5 status migration, PHPUnit cove
 | [`module:v6:migrate`](/laravel-modules/reference/commands/utility/#modulev6migrate) | Copies the `active` field of each `module.json` (the version 5 way to store the status) into the activator. |
 | [`module:update-phpunit-coverage`](/laravel-modules/reference/commands/utility/#moduleupdate-phpunit-coverage) | Syncs `<source><include>` in `phpunit.xml` with the app folders of enabled modules. |
 | [`module:test`](/laravel-modules/reference/commands/utility/#moduletest) | Runs the tests in the `tests` folder of the given modules. |
+| [`module:exec`](/laravel-modules/reference/commands/utility/#moduleexec) | Runs any command in the companion of the modules in Rust or Go. |

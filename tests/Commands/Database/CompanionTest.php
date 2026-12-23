@@ -34,9 +34,13 @@ class CompanionTest extends BaseTestCase
         parent::tearDown();
     }
 
-    private function companion(string $then, array $settings = []): void
+    /**
+     * @param  array<string, array<int, string>>  $names  The migration names of its modules, which module:migrate asks for first.
+     */
+    private function companion(string $then, array $settings = [], array $names = []): void
     {
-        $write = 'file_put_contents('.var_export($this->record, true).', json_encode(["arguments" => array_slice($argv, 1), "folder" => getcwd(), "environment" => getenv()]));';
+        $list = var_export(json_encode((object) $names), true);
+        $write = 'if (($argv[1] ?? null) === "module:migration-names") { echo '.$list.'; exit(0); } file_put_contents('.var_export($this->record, true).', json_encode(["arguments" => array_slice($argv, 1), "folder" => getcwd(), "environment" => getenv()]));';
 
         config(['modules.companions.rust' => ['command' => [PHP_BINARY, '-r', $write.$then, '--'], 'environment' => ['DATABASE_URL' => 'sqlite:///test'], ...$settings]]);
     }
@@ -51,6 +55,8 @@ class CompanionTest extends BaseTestCase
         return [
             'migrate' => ['module:migrate', [], ['module:migrate', 'Payments', '--no-interaction']],
             'migrate with --force' => ['module:migrate', ['--force' => true], ['module:migrate', 'Payments', '--force', '--no-interaction']],
+            // module:seed goes to the companion after the migrate. It records the last one.
+            'migrate with --seed' => ['module:migrate', ['--seed' => true], ['module:seed', 'Payments', '--no-interaction']],
             // This command asks in production itself, so the companion must not ask again.
             'rollback' => ['module:migrate-rollback', [], ['module:migrate-rollback', 'Payments', '--force', '--no-interaction']],
             'rollback with --step' => ['module:migrate-rollback', ['--step' => '2'], ['module:migrate-rollback', 'Payments', '--step=2', '--force', '--no-interaction']],
@@ -75,7 +81,7 @@ class CompanionTest extends BaseTestCase
     {
         $folder = sys_get_temp_dir().'/companion-'.getmypid();
         mkdir($folder);
-        file_put_contents("{$folder}/companion", "#!/bin/sh\necho run >> '{$folder}/runs'\n");
+        file_put_contents("{$folder}/companion", "#!/bin/sh\n[ \"\$1\" = module:migration-names ] && { echo '{}'; exit 0; }\necho run >> '{$folder}/runs'\n");
         chmod("{$folder}/companion", 0755);
 
         try {
@@ -206,6 +212,82 @@ class CompanionTest extends BaseTestCase
         $output = $this->app[Kernel::class]->output();
         $this->assertStringContainsString($named, $output);
         $this->assertStringContainsString('rust', $output);
+        $this->assertNull($this->recorded('arguments'));
+    }
+
+    public function test_a_migration_with_the_name_of_one_of_the_apps_stops_the_migrate()
+    {
+        $folder = sys_get_temp_dir().'/app-migrations-'.getmypid();
+        @mkdir($folder);
+        file_put_contents("{$folder}/2026_01_01_000000_create_payments_table.php", '<?php return new class extends Illuminate\Database\Migrations\Migration {};');
+        $this->app['migrator']->path($folder);
+        $this->companion('', [], ['Payments' => ['2026_01_01_000000_create_payments_table']]);
+
+        try {
+            $this->assertSame(1, $this->artisan('module:migrate', ['module' => ['Payments'], '--no-interaction' => true]));
+        } finally {
+            array_map('unlink', glob("{$folder}/*"));
+            rmdir($folder);
+        }
+
+        $output = $this->app[Kernel::class]->output();
+        $this->assertStringContainsString('Module [Payments] and the app both have a migration named [2026_01_01_000000_create_payments_table].', $output);
+        $this->assertStringContainsString('Nothing was migrated.', $output);
+        $this->assertNull($this->recorded('arguments'));
+    }
+
+    public function test_a_php_module_and_a_rust_module_with_one_migration_name_stop_the_migrate_of_either()
+    {
+        $this->createModule('Blog');
+        file_put_contents(base_path('modules/Blog/database/migrations/2026_01_01_000000_create_payments_table.php'), '<?php return new class extends Illuminate\Database\Migrations\Migration {};');
+        $this->companion('', [], ['Payments' => ['2026_01_01_000000_create_payments_table']]);
+
+        try {
+            $this->assertSame(1, $this->artisan('module:migrate', ['module' => ['Blog'], '--no-interaction' => true]));
+            $this->assertStringContainsString('Module [Blog] and module [Payments] both have a migration named [2026_01_01_000000_create_payments_table].', $this->app[Kernel::class]->output());
+
+            // With --all, nothing runs at all.
+            $this->assertSame(1, $this->artisan('module:migrate', ['--all' => true, '--no-interaction' => true]));
+            $this->assertStringContainsString('Module [Payments] and module [Blog]', $this->app[Kernel::class]->output());
+            $this->assertNull($this->recorded('arguments'));
+        } finally {
+            $this->app[RepositoryInterface::class]->delete('Blog');
+        }
+    }
+
+    public function test_two_modules_of_a_companion_with_one_migration_name_stop_the_migrate()
+    {
+        $this->companion('', [], ['Payments' => ['2026_01_01_000000_create_payments_table'], 'Refunds' => ['2026_01_01_000000_create_payments_table']]);
+
+        $this->assertSame(1, $this->artisan('module:migrate', ['module' => ['Payments'], '--no-interaction' => true]));
+        $this->assertStringContainsString('Module [Payments] and module [Refunds]', $this->app[Kernel::class]->output());
+        $this->assertNull($this->recorded('arguments'));
+    }
+
+    public function test_a_companion_that_cannot_list_its_migrations_stops_the_migrate()
+    {
+        config(['modules.companions.rust.command' => [PHP_BINARY, '-r', 'echo "not json";']]);
+
+        $this->assertSame(1, $this->artisan('module:migrate', ['module' => ['Payments'], '--no-interaction' => true]));
+        $this->assertStringContainsString('The rust companion could not list the migrations of its modules.', $this->app[Kernel::class]->output());
+    }
+
+    public function test_exec_runs_any_command_in_the_companion_and_returns_its_exit_code()
+    {
+        $this->companion('exit(4);');
+
+        $this->assertSame(4, $this->artisan('module:exec', ['language' => 'rust', 'arguments' => ['queue:work', '--tries=3'], '--no-interaction' => true]));
+        $this->assertSame(['queue:work', '--tries=3', '--no-interaction'], $this->recorded('arguments'));
+    }
+
+    public function test_exec_refuses_a_language_without_a_companion()
+    {
+        $this->assertSame(1, $this->artisan('module:exec', ['language' => 'php', 'arguments' => ['about']]));
+        $this->assertStringContainsString('There is no companion for [php]', $this->app[Kernel::class]->output());
+
+        config(['modules.companions' => []]);
+        $this->assertSame(1, $this->artisan('module:exec', ['language' => 'go', 'arguments' => ['about']]));
+        $this->assertStringContainsString('modules.companions.go', $this->app[Kernel::class]->output());
         $this->assertNull($this->recorded('arguments'));
     }
 

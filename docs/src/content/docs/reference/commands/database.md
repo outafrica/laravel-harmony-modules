@@ -81,6 +81,7 @@ php artisan module:migrate [<module>...] [-d|--direction=DIRECTION] [--database=
 - For each module the command calls `migrate --path=<module paths> --realpath` with `--database`, `--pretend` and `--force` when given.
 - A `--subpath` that matches no directory and no file prints `Migration subpath [<subpath>] does not exist in module [<name>].` and counts as a failure.
 - `--seed` calls `module:seed <module>` with `--database` and `--force`.
+- Before any module migrates, the command compares the migration names of the selected modules with every other migration: the application's own and its packages', every other module's, and those of modules in Rust and Go, which it asks each companion for. A name that is already used prints `Module [<Module>] and module [<Other>] both have a migration named [<name>].` (or `and the app`), migrates nothing and exits with `1`. Every database has one `migrations` table, so the second migration with a name would otherwise be taken as already run.
 
 ```bash
 php artisan module:migrate Blog --seed

@@ -358,3 +358,21 @@ async fn status_lists_one_modules_migrations() -> laravel::Result<()> {
         ));
     Ok(())
 }
+
+#[tokio::test]
+async fn migration_names_lists_every_module() -> laravel::Result<()> {
+    let app = application("testing", modules());
+    app.command("module:migration-names")
+        .await
+        .assert_successful()
+        .assert_output_contains(&format!(
+            r#"{{"Audits":["{AUDITS}","{AUDIT_NOTES}"],"Blog":["{POSTS}"],"Comments":["{COMMENTS}","{VOTES}"]}}"#
+        ));
+
+    let app = application("testing", modules().with("Plain", Plain));
+    app.command("module:migration-names")
+        .await
+        .assert_failed()
+        .assert_error_output_contains("laravel::db::migrations!");
+    Ok(())
+}
