@@ -105,6 +105,17 @@ echo "programs that are already built work"
 # Laravel Go and Laravel Rust store its expiration as a timestamp, and Laravel PHP as an integer, so not PHP's own.
 quietly php artisan migrate --force --realpath --path="$e2e/cache"
 
+# The PHP companion, made from the files of the guide "Run PHP modules in a Go or Rust app", where Shop, in PHP, runs
+# for the Go and Rust apps below. Its route is below the module's prefix, as the main app forwards only those.
+companion=Modules/.runtime/php
+mkdir -p "$companion/bootstrap/cache" "$companion/public" "$companion/storage/logs" \
+    "$companion/storage/framework/cache/data" "$companion/storage/framework/sessions" "$companion/storage/framework/views"
+cp "$e2e/phpcompanion/composer.json" "$companion/" && cp "$e2e/phpcompanion/app.php" "$companion/bootstrap/"
+cp artisan "$companion/" && cp public/index.php "$companion/public/"
+(cd "$companion" && composer config repositories.local "{\"type\": \"path\", \"url\": \"$work/package\", \"options\": {\"symlink\": false}}" \
+    && composer require -q --no-interaction --no-update "outafrica/laravel-harmony-modules:@dev" && quietly composer install --no-interaction)
+echo "Route::get('/shop', fn () => 'Shop, in PHP, for '.request()->getHost().' over '.request()->getScheme());" >> Modules/Shop/routes/web.php
+
 # A Laravel Go app that shares this app's modules: Blog is compiled in, and Payments runs in the Rust companion,
 # which is already built. It runs from its own folder, as Laravel Go reads the .env where it runs and rejects some of
 # PHP's settings, and gets only the settings it needs; MODULES_PATH and MODULES_STATUSES name this app's.
@@ -133,7 +144,7 @@ case $DB_CONNECTION in
 esac
 (cd "$goapp" && env -i PATH="$PATH" HOME="$HOME" GO_APP="$goapp/app" APP_BASE_PATH="$goapp" MODULES_PATH="$here/Modules" \
     MODULES_STATUSES="file:$here/modules_statuses.json" APP_ENV=local APP_KEY="$(sed -n 's/^APP_KEY=//p' "$here/.env")" \
-    APP_URL=http://127.0.0.1:8795 SERVER_PORT=8795 MODULES_RUST_PORT=8796 MODULES_RUST_COMPANION="$MODULES_RUST_COMPANION" CACHE_STORE=database \
+    APP_URL=http://127.0.0.1:8795 SERVER_PORT=8795 MODULES_RUST_PORT=8796 MODULES_PHP_PORT=8799 MODULES_RUST_COMPANION="$MODULES_RUST_COMPANION" CACHE_STORE=database \
     DATABASE_URL="$database_url" ${GOCOVERDIR:+GOCOVERDIR="$GOCOVERDIR"} ${LLVM_PROFILE_FILE:+LLVM_PROFILE_FILE="$LLVM_PROFILE_FILE"} \
     python3 "$e2e/goapp.py")
 
@@ -164,7 +175,7 @@ case $DB_CONNECTION in
 esac
 (cd "$rustapp" && env -i PATH="$PATH" HOME="$HOME" RUST_APP="${CARGO_TARGET_DIR:-$rustapp/target}/debug/rustapp" \
     APP_BASE_PATH="$here" APP_ENV=local APP_KEY="$(sed -n 's/^APP_KEY=//p' "$here/.env")" \
-    APP_URL=http://127.0.0.1:8797 SERVER_PORT=8797 MODULES_GO_PORT=8798 CACHE_STORE=database MODULES_GO_COMPANION="$MODULES_GO_COMPANION" \
+    APP_URL=http://127.0.0.1:8797 SERVER_PORT=8797 MODULES_GO_PORT=8798 MODULES_PHP_PORT=8799 CACHE_STORE=database MODULES_GO_COMPANION="$MODULES_GO_COMPANION" \
     DATABASE_URL="$database_url" ${GOCOVERDIR:+GOCOVERDIR="$GOCOVERDIR"} ${LLVM_PROFILE_FILE:+LLVM_PROFILE_FILE="$LLVM_PROFILE_FILE"} \
     python3 "$e2e/rustapp.py")
 

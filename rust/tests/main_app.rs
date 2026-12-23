@@ -219,7 +219,7 @@ async fn module_exec_runs_a_command_in_the_companion() {
         .assert_exit_code(3);
     assert_eq!(folder.ran(), "queue:work --once\n");
 
-    app.command("module:exec php -- list").await.assert_failed();
+    app.command("module:exec python -- list").await.assert_failed();
 }
 
 #[tokio::test]

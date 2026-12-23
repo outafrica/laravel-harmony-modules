@@ -225,7 +225,7 @@ It finds the modules in `Modules/`, or in `MODULES_PATH`, and sends each Rust mo
 
 The settings are environment variables: `MODULES_STATUSES` (`file:<path>`, by default `modules_statuses.json` in the app's folder, or `table:<name>`), `MODULES_RUST_PORT`, `MODULES_RUST_COMPANION` and `MODULES_RUST_TIMEOUT`. The companion gets the app's own environment, as Go and Rust read the same names. A setting made only in Go code doesn't reach it.
 
-The Rust companion folder, `Modules/.runtime/rust`, is made once with `php artisan module:companion`, or by hand. A Go app has no `module:make` yet, so when you add a Rust module, add its two lines to the companion yourself. PHP modules in a Go app are still to come.
+The Rust companion folder, `Modules/.runtime/rust`, is made once with `php artisan module:companion`, or by hand. A Go app has no `module:make` yet, so when you add a Rust module, add its two lines to the companion yourself. PHP modules run in a PHP companion: see "Run PHP modules in a Go or Rust app" in the documentation.
 
 ### A Rust app with modules in Go
 
@@ -243,7 +243,7 @@ It finds the modules in `Modules/`, or in `MODULES_PATH`, and sends each Go modu
 
 The settings are environment variables: `MODULES_STATUSES` (`file:<path>`, by default `modules_statuses.json` in `APP_BASE_PATH`, or `table:<name>`), `MODULES_GO_PORT`, `MODULES_GO_COMPANION` and `MODULES_GO_TIMEOUT`. The companion gets the app's own environment, as Rust and Go read the same names. A setting made only in Rust code doesn't reach it. See [the guide](docs/src/content/docs/guides/modules/use-a-rust-app-as-the-main-app.md).
 
-The Go companion folder, `Modules/.runtime/go`, is made once with `php artisan module:companion`, or by hand. A Rust app has no `module:make` yet, so when you add a Go module, add its lines to the companion yourself. PHP modules in a Rust app are still to come.
+The Go companion folder, `Modules/.runtime/go`, is made once with `php artisan module:companion`, or by hand. A Rust app has no `module:make` yet, so when you add a Go module, add its lines to the companion yourself. PHP modules run in a PHP companion, as for a Go app.
 
 ### Tests
 

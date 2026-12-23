@@ -3,7 +3,7 @@ title: Use a Go app as the main app
 description: Make a Laravel Go app the main app, with its Go modules compiled in and its Rust modules in a companion that module:serve runs.
 ---
 
-At the end, a Laravel Go app answers for all its modules: those in Go are compiled into it, and those in Rust run in a companion beside it, as they do beside a PHP app. PHP modules in a Go app are still to come. For a Rust app with Go modules, see [Use a Rust app as the main app](/laravel-modules/guides/modules/use-a-rust-app-as-the-main-app/).
+At the end, a Laravel Go app answers for all its modules: those in Go are compiled into it, and those in Rust run in a companion beside it, as they do beside a PHP app. For PHP modules, see [Run PHP modules in a Go or Rust app](/laravel-modules/guides/modules/run-php-modules-in-a-go-or-rust-app/). For a Rust app with Go modules, see [Use a Rust app as the main app](/laravel-modules/guides/modules/use-a-rust-app-as-the-main-app/).
 
 ## Add the modules
 

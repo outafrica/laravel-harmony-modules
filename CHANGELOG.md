@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A Laravel Go or Laravel Rust main app can hold modules in PHP. They run in a PHP companion, a minimal Laravel app whose `bootstrap/app.php` calls `PhpCompanion::configure()`. The new guide "Run PHP modules in a Go or Rust app" lists its files. The companion answers only the main app, believes forwarding headers only from this machine, and takes the modules, their statuses and the database from the main app. `module:serve` runs it with PHP's own server, and the module commands run `php artisan` in it
 - A Laravel Go app made with `modules.New` can hold modules in Rust: it forwards their addresses to a companion, and gets `module:serve`, `module:exec`, `module:enable`, `module:disable` and `module:list`. A disabled module answers 404 at once, in Go too, and its queue is paused. The `module:migrate` commands hand a Rust module to its companion directly, so `MODULES_RUNNER` is gone.
 - A Laravel Rust app made with `Modules::default()` can hold modules in Go: it forwards their addresses to a companion, and gets `module:serve`, `module:exec`, `module:enable`, `module:disable` and `module:list`. A disabled module answers 404 at once, in Rust too, and its queue is paused. The `module:migrate` commands hand a Go module to its companion directly, so `MODULES_RUNNER` is gone from the Rust crate.
 - Adds a guide to deploying Rust and Go modules to Laravel Cloud. It follows Cloud's documentation and hasn't been tried on Cloud.
