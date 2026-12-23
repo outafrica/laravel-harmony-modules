@@ -1,8 +1,8 @@
 #!/bin/bash
 # Checks the shared login of laravel-harmony, with the companions that module:make generates. It runs
 # laravel-harmony's own tests: logins, logouts, "remember me", API tokens, attacks and rolling back
-# modules by name, in every pair of languages. Their PHP app gets this package, and its Rust and Go
-# modules move into generated ones.
+# modules by name, in every pair of languages. Their PHP app gets this checkout of the package instead
+# of the commit it pins, and its Rust and Go modules move into generated ones.
 #
 #   e2e/login.sh                          SQLite
 #   e2e/login.sh mysql pgsql-uuid redis   See databases.sh in laravel-harmony/e2e for the names
@@ -24,23 +24,17 @@ git -C "$harmony" archive "$(git -C "$harmony" write-tree)" | tar -x -C "$work/h
 (cd "$harmony" && git checkout-index -a --prefix="$work/tests/")
 
 cd "$work/tests/e2e/app"
-mkdir "$work/old"
-mv Modules "$work/old/"
-rm app/ForwardToModule.php routes/modules.php composer.lock
-sed -i.bak '/routes\/modules.php/d' bootstrap/app.php
+# Their Rust and Go modules and companions move out: module:make and module:companion make them again. Shop and
+# the PHP companion stay, and so do their scripts, which already run on this package.
+mkdir -p "$work/old/.runtime"
+mv Modules/Payments Modules/Refunds Modules/Blog Modules/Comments "$work/old/"
+mv Modules/.runtime/rust Modules/.runtime/go "$work/old/.runtime/"
+rm composer.lock
 composer config repositories.harmony "{\"type\": \"path\", \"url\": \"$work/harmony\", \"options\": {\"symlink\": false}}"
 composer config repositories.modules "{\"type\": \"path\", \"url\": \"$work/modules\", \"options\": {\"symlink\": false}}"
-composer config allow-plugins.wikimedia/composer-merge-plugin true
 cp .env.example .env
 quietly composer require --no-interaction "outafrica/laravel-harmony-modules:@dev"
 quietly php artisan key:generate
-quietly php artisan vendor:publish --tag=config --provider='Nwidart\Modules\LaravelModulesServiceProvider'
-sed -i.bak "s|'environment' => \[\]|'environment' => ['CARGO_TARGET_DIR' => env('CARGO_TARGET_DIR'), 'CARGO_PROFILE_DEV_DEBUG' => 'false', 'PROHIBIT_DESTRUCTIVE_COMMANDS' => env('PROHIBIT_DESTRUCTIVE_COMMANDS')]|" config/modules.php
-# rollback.php sets these for each command: E2E_ENV=production, and PROHIBIT_DESTRUCTIVE_COMMANDS for every language.
-sed -i.bak "s|'env' => env('APP_ENV', 'production')|'env' => env('E2E_ENV') ?: env('APP_ENV', 'production')|" config/app.php
-perl -pi -e 's/^(\s*)DB::prohibitDestructiveCommands\((.*)\);$/$&\n$1\\Nwidart\\Modules\\Facades\\Module::prohibitDestructiveCommands($2);/' app/Providers/AppServiceProvider.php
-# Their stand-ins for module:migrate and module:migrate-rollback. This package has the real ones.
-printf '<?php\n' > routes/console.php
 
 # As when an app installs laravel-harmony later: module:companion connects what is there already.
 mv vendor/outafrica/laravel-harmony/rust "$work/rust" && mv vendor/outafrica/laravel-harmony/go "$work/go"
@@ -59,81 +53,26 @@ quietly php artisan module:companion
 
 # The modules of laravel-harmony's tests, in the generated ones.
 rm Modules/Payments/database/migrations/*
-cp "$work/old/Modules/Payments/database/migrations/"* Modules/Payments/database/migrations/
-sed 's|laravel::db::migrations!|laravel_harmony_modules::migrations!|; s|app.migrations().add(migrations());|migrations().register(app);|' "$work/old/Modules/Payments/src/lib.rs" > Modules/Payments/src/lib.rs
+cp "$work/old/Payments/database/migrations/"* Modules/Payments/database/migrations/
+cp "$work/old/Payments/src/lib.rs" Modules/Payments/src/lib.rs
 cat >> Modules/Payments/Cargo.toml <<'TOML'
-laravel-harmony = { path = "../../vendor/outafrica/laravel-harmony/rust" }
+laravel-harmony = { path = "../../vendor/outafrica/laravel-harmony/rust", features = ["redis"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 tokio = { version = "1", features = ["time"] }
 TOML
 rm Modules/Blog/module.go
-cp "$work/old/Modules/Blog/blog.go" Modules/Blog/
+cp "$work/old/Blog/blog.go" Modules/Blog/
 # Their second module in each language, whose migrations run before and after the first one's.
 quietly php artisan module:make Refunds --lang=rust --plain --no-interaction
 quietly php artisan module:make Comments --lang=go --plain --no-interaction
-cp "$work/old/Modules/Refunds/database/migrations/"* Modules/Refunds/database/migrations/
-sed 's|laravel::db::migrations!|laravel_harmony_modules::migrations!|; s|app.migrations().add(migrations());|migrations().register(app);|' "$work/old/Modules/Refunds/src/lib.rs" > Modules/Refunds/src/lib.rs
+cp "$work/old/Refunds/database/migrations/"* Modules/Refunds/database/migrations/
+cp "$work/old/Refunds/src/lib.rs" Modules/Refunds/src/lib.rs
 rm Modules/Comments/module.go
-cp "$work/old/Modules/Comments/comments.go" Modules/Comments/
-# Theirs give Laravel's db.Migration a Down, which only a branch of Laravel Go has. Ours give it in a
-# Migrations method, as module:make writes them.
-for file in Modules/Blog/blog.go Modules/Comments/comments.go; do
-    grep -q 'Down:' "$file" || continue
-    perl -0pi -e '
-        my ($type) = /^type (\w+) struct/m;
-        s/\tapp\.Migrations\((.*?)\)\n(?=\n|\t(?:app\.|return))//s or die "no app.Migrations in $ARGV\n";
-        my $list = $1;
-        s/db\.Migration/modules.Migration/g;
-        $list =~ s/db\.Migration/modules.Migration/g;
-        s|"go.laravel.com/db"|modules "github.com/outafrica/laravel-harmony-modules/go"|;
-        $_ .= "\nfunc (*$type) Migrations() []modules.Migration {\n\treturn []modules.Migration{$list}\n}\n";
-    ' "$file"
-    gofmt -s -w "$file"
-done
+cp "$work/old/Comments/comments.go" Modules/Comments/
+# Their serve.sh builds the Go companion with a plain go build, which needs every sum.
+(cd Modules/.runtime/go && quietly go mod tidy)
 
-# Their scripts prepare and serve the app. These do it as the README of this package says.
-cat > ../setup.sh <<'SH'
-#!/bin/bash
-set -e
-cd "$(dirname "$0")/app"
-[ "${HARMONY_USER_IDS:-number}" = number ] && export HARMONY_ALLOWED_USERS=${HARMONY_ALLOWED_USERS:-harmony_allowed_users}
-touch database/database.sqlite
-[ -f storage/oauth-private.key ] || php artisan passport:keys -q
-php artisan migrate:fresh --seed --force -q
-# Every module of a language in one batch, which rollback.php needs.
-../serve.sh exec rust migrate --force
-../serve.sh exec go migrate --force
-SH
-cat > ../serve.sh <<'SH'
-#!/bin/bash
-cd "$(dirname "$0")/app"
-# "serve.sh exec rust migrate --force" runs a command in a companion as the app does, with no one to answer.
-if [ "$1" = exec ]; then
-    shift
-    export APP_ENV=${E2E_ENV:-local}
-    exec php -r '
-        require "vendor/autoload.php";
-        (require "bootstrap/app.php")->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-        $input = new Symfony\Component\Console\Input\ArrayInput([]);
-        $input->setInteractive(false);
-        exit(Nwidart\Modules\Companion::for($argv[1])->run(array_slice($argv, 2), $input, new Symfony\Component\Console\Output\ConsoleOutput));' -- "$@"
-fi
-php artisan module:serve & modules=$!
-cd public
-PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8700 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php & app=$!
-trap 'kill $modules $(pgrep -P $app) $app; wait' EXIT
-trap exit INT TERM
-wait
-SH
-# forward.py has its own copy here, which run.sh uses.
-printf '#!/bin/bash\necho "ok    see run.sh"\n' > ../forward.py
-# Their stand-in says "no module" for a module that doesn't exist, and this package "does not exist".
-sed -i.bak "s|'no module'|'does not exist'|" ../rollback.php
-# Neither Laravel Rust 0.3.0 nor Laravel Go 0.5.0 can prohibit its own migrate:fresh. Their companions get
-# that from branches of both, which this package doesn't build with, so that check doesn't run.
-perl -0pi -e 's/    \[\$output, \$status\] = in\(\$language, \[.migrate:fresh.*?\n    check\(.*?\n//s or die "no migrate:fresh check in rollback.php\n"' ../rollback.php
-export SANCTUM_EXPIRATION=600 # As in their serve.sh
 ../databases.sh "${@:-sqlite}"
 (cd Modules/.runtime/rust && cargo fmt --check -p companion && cargo clippy -q -- -D warnings)
 (cd Modules/.runtime/go && go vet . && test -z "$(gofmt -l .)")
