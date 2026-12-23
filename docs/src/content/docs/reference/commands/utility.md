@@ -134,6 +134,30 @@ Status `98` happens only when decoding the statuses file fails, in two cases:
 
 With a custom activator and a valid statuses file, the command exits with `0`. With `FileActivator` and non-empty invalid JSON, the command never runs: `FileActivator` throws [`InvalidJsonException`](/laravel-modules/reference/api/exceptions/#invalidjsonexception) during boot and `artisan` exits with `1`.
 
+## module:exec
+
+Runs any command in the companion that runs the modules in Rust or Go, with the companion's own settings: for example Laravel's `queue:work` or `schedule:run`.
+
+```bash
+php artisan module:exec <language> -- <command> [<arguments>...]
+```
+
+**Arguments**
+
+| Name | Required | Description |
+| --- | --- | --- |
+| `language` | yes | `rust` or `go`. |
+| `arguments` | yes | The command and its arguments. Put `--` before them, so that their options go to the companion. |
+
+**Notes**
+
+- The companion is built first when its config has a `build` command. Input, output and the exit status pass through unchanged.
+- A language without a companion in `modules.companions` prints what to set and exits with `1`.
+
+```bash
+php artisan module:exec rust -- queue:work --tries=3
+```
+
 ## module:test
 
 Runs the tests in the `tests` folder of each given module.

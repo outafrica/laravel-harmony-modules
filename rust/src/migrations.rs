@@ -182,6 +182,13 @@ impl Migrations {
         Ok(status)
     }
 
+    /// The names of these migrations, in name order.
+    pub(crate) fn names(&self) -> Vec<&'static str> {
+        let mut names: Vec<_> = self.migrations.iter().map(|migration| migration.name).collect();
+        names.sort_unstable();
+        names
+    }
+
     fn has(&self, name: &str) -> bool {
         self.migrations.iter().any(|migration| migration.name == name)
     }

@@ -85,7 +85,7 @@ func (m *Modules) Register(app *laravel.Registrar) error {
 		}
 	}
 	shared := command{modules: m.modules, env: app.Env(), prohibited: m.prohibited}
-	app.Commands(&migrate{command: shared}, &rollback{command: shared}, &reset{command: shared}, &status{command: shared}, &seed{command: shared})
+	app.Commands(&migrate{command: shared}, &rollback{command: shared}, &reset{command: shared}, &status{command: shared}, &seed{command: shared}, &names{command: shared})
 
 	return nil
 }
@@ -167,6 +167,26 @@ func (m *command) confirmed(ctx context.Context, c *console.Console) error {
 // with a migration of the same name are an error. The migrator only sees one
 // of them here, and would take its migration as already run.
 func (m *command) migrations(cfg *config.Config, name string) ([]Migration, error) {
+	registered, err := m.registered(cfg)
+	if err != nil {
+		return nil, err
+	}
+	for _, module := range m.modules {
+		if module.Name == name {
+			continue
+		}
+		for _, migration := range registered[module.Name] {
+			if slices.ContainsFunc(registered[name], func(own Migration) bool { return own.Name == migration.Name }) {
+				return nil, fmt.Errorf("the modules `%s` and `%s` both have a migration named `%s`", name, module.Name, migration.Name)
+			}
+		}
+	}
+
+	return registered[name], nil
+}
+
+// registered returns every module's migrations, by module name.
+func (m *command) registered(cfg *config.Config) (map[string][]Migration, error) {
 	registered := map[string][]Migration{}
 	for _, module := range m.modules {
 		var list []Migration
@@ -182,18 +202,8 @@ func (m *command) migrations(cfg *config.Config, name string) ([]Migration, erro
 		}
 		registered[module.Name] = list
 	}
-	for _, module := range m.modules {
-		if module.Name == name {
-			continue
-		}
-		for _, migration := range registered[module.Name] {
-			if slices.ContainsFunc(registered[name], func(own Migration) bool { return own.Name == migration.Name }) {
-				return nil, fmt.Errorf("the modules `%s` and `%s` both have a migration named `%s`", name, module.Name, migration.Name)
-			}
-		}
-	}
 
-	return registered[name], nil
+	return registered, nil
 }
 
 // migrator calls act with the named module's migrations, once someone agrees
@@ -511,4 +521,37 @@ func language(name string) string {
 	}
 
 	return module.Language
+}
+
+// names prints the migration names of every module, so that php artisan
+// module:migrate can check that no two migrations in any language share one.
+type names struct{ command }
+
+func (*names) Name() string { return "module:migration-names" }
+
+// Arguments takes none: it lists every module.
+func (*names) Arguments() []laravel.Argument { return nil }
+func (*names) Description() string {
+	return "List every module's migration names as JSON, for php artisan module:migrate"
+}
+
+func (n *names) Run(ctx context.Context, c *console.Console) error {
+	registered, err := n.registered(config.From(ctx))
+	if err != nil {
+		return err
+	}
+	list := make(map[string][]string, len(registered))
+	for module, migrations := range registered {
+		list[module] = []string{}
+		for _, migration := range migrations {
+			list[module] = append(list[module], migration.Name)
+		}
+	}
+	encoded, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	c.Line(string(encoded))
+
+	return nil
 }

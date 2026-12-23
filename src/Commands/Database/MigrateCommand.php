@@ -4,9 +4,13 @@ namespace Nwidart\Modules\Commands\Database;
 
 use Illuminate\Filesystem\Filesystem;
 use Nwidart\Modules\Commands\BaseCommand;
+use Nwidart\Modules\Exceptions\CompanionNotConfigured;
 use Nwidart\Modules\Migrations\Migrator;
 use Nwidart\Modules\Module;
+use Nwidart\Modules\Support\Migrations\MigrationNames;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
+use Symfony\Component\Console\Output\NullOutput;
 
 class MigrateCommand extends BaseCommand
 {
@@ -35,7 +39,9 @@ class MigrateCommand extends BaseCommand
         $this->components->twoColumnDetail("Running Migration <fg=cyan;options=bold>{$module->getName()}</> Module");
 
         if (! $module->isPhp()) {
-            $this->runInCompanion($module, $this->option('force') ? ['--force'] : [], ['pretend', 'database', 'seed', 'subpath']);
+            if ($this->runInCompanion($module, $this->option('force') ? ['--force'] : [], ['pretend', 'database', 'subpath']) && $this->option('seed')) {
+                $this->seed($module);
+            }
 
             return;
         }
@@ -62,7 +68,52 @@ class MigrateCommand extends BaseCommand
             return;
         }
 
-        if ($this->option('seed') && $this->call('module:seed', array_filter([
+        if ($this->option('seed')) {
+            $this->seed($module);
+        }
+    }
+
+    /**
+     * Stop before any module migrates when one of their migrations has the name of another's, in
+     * any language, or of one of the app's. The second would be taken as already run.
+     */
+    #[\Override]
+    protected function executeModules(): void
+    {
+        $output = $this->output->getOutput();
+
+        try {
+            // What a companion's build prints goes with the errors.
+            $names = MigrationNames::collect($this->moduleRepository(), $this->laravel, $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : new NullOutput);
+        } catch (CompanionNotConfigured|\RuntimeException $exception) {
+            $this->components->error($exception->getMessage());
+            $this->markAsFailed();
+
+            return;
+        }
+
+        $clashes = array_merge(...array_map(
+            fn ($name) => $names->clashes($this->getModuleModel($name)->getName()),
+            array_values((array) $this->argument('module')),
+        ));
+
+        if ($clashes !== []) {
+            foreach (array_unique($clashes) as $clash) {
+                $this->components->error($clash);
+            }
+
+            $this->components->info('Nothing was migrated. Every database has one migrations table, where a second migration with a name that is already there would be taken as run. Rename one of them.');
+            $this->markAsFailed();
+
+            return;
+        }
+
+        parent::executeModules();
+    }
+
+    private function seed(Module $module): void
+    {
+        if ($this->call('module:seed', array_filter([
             'module' => $module->getName(),
             '--database' => $this->option('database'),
             '--force' => $this->option('force'),

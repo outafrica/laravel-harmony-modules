@@ -155,6 +155,7 @@ impl ServiceProvider for Modules {
         app.commands().add::<Reset>();
         app.commands().add::<Status>();
         app.commands().add::<Seed>();
+        app.commands().add::<Names>();
     }
 
     async fn boot(&self, app: &Container) -> laravel::Result<()> {
@@ -348,6 +349,26 @@ impl Status {
             });
             console.table(["Migration", "Batch", "Status"], rows);
         }
+        Ok(0)
+    }
+}
+
+/// List every module's migration names as JSON, for `php artisan module:migrate`.
+///
+/// PHP checks that no two migrations in any language share a name, since every language records
+/// them in one `migrations` table.
+#[derive(clap::Parser)]
+#[command(name = "module:migration-names")]
+struct Names;
+
+#[laravel::console::command]
+impl Names {
+    async fn handle(self, modules: Inject<Registered>, console: &mut Console) -> laravel::Result<u8> {
+        let mut list = BTreeMap::new();
+        for (name, own) in &modules.modules {
+            list.insert(*name, own.migrations(name)?.names());
+        }
+        console.line(serde_json::to_string(&list)?);
         Ok(0)
     }
 }

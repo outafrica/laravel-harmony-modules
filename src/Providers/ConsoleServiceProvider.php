@@ -52,6 +52,7 @@ class ConsoleServiceProvider extends ServiceProvider
             // Database Commands
             Commands\CompanionCommand::class,
             Commands\ServeCommand::class,
+            Commands\ExecCommand::class,
             Commands\Database\MigrateCommand::class,
             Commands\Database\MigrateFreshCommand::class,
             Commands\Database\MigrateRefreshCommand::class,

@@ -234,3 +234,10 @@ func TestANameOutsideTheModulesFolderIsNotHandedOver(t *testing.T) {
 			AssertErrorOutputContains("there's no module")
 	}
 }
+
+func TestMigrationNamesListsEveryModule(t *testing.T) {
+	c := client(t, config.Testing, false)
+
+	c.Command("module:migration-names").AssertSuccessful().AssertOutputContains(
+		`{"Blog":["2026_01_01_000000_create_posts_table","2026_01_02_000000_create_votes_table"],"Shop":["2026_01_01_100000_create_orders_table"]}`)
+}

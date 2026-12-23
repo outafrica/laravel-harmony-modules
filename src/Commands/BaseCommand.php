@@ -171,15 +171,16 @@ abstract class BaseCommand extends Command implements PromptsForMissingInput
      *
      * @param  array<int, string>  $options  The options to pass on.
      * @param  array<int, string>  $unsupported  The names of options that only work on PHP modules.
+     * @return bool Whether it ran and succeeded.
      */
-    protected function runInCompanion(Module $module, array $options, array $unsupported): void
+    protected function runInCompanion(Module $module, array $options, array $unsupported): bool
     {
         foreach ($unsupported as $option) {
             if ($this->option($option)) {
                 $this->components->error("Module [{$module->getName()}] is written in {$module->getLanguage()}, which does not support --{$option}.");
                 $this->markAsFailed();
 
-                return;
+                return false;
             }
         }
 
@@ -193,6 +194,8 @@ abstract class BaseCommand extends Command implements PromptsForMissingInput
         if ($status !== self::SUCCESS) {
             $this->markAsFailed();
         }
+
+        return $status === self::SUCCESS;
     }
 
     /**
