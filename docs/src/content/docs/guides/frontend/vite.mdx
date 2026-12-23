@@ -158,6 +158,24 @@ Use this approach to run one Vite build from the application root for the applic
 
 Open `public/build/manifest.json` and look for `Modules/Blog/resources/assets/js/app.js`. Toggle `Blog` in `modules_statuses.json` and rebuild to confirm the entry follows the module's enabled status.
 
+## Assets of a module in Rust or Go
+
+`module:make --lang=rust` and `--lang=go` write the same `vite.config.js` and `resources/assets` as a PHP module, so the application's build above takes their assets too.
+
+A companion's `public` folder is a link to the application's `public`, which `module:make` and `module:companion` make. So Laravel Rust's and Laravel Go's own Vite helpers read the application's `public/build/manifest.json`, and `public/hot` while `npm run dev` runs:
+
+```go
+tags, err := vite.From(r).Tags(r, "Modules/Blog/resources/assets/js/app.js")
+```
+
+```rust
+laravel::view::vite(["Modules/Payments/resources/assets/js/app.js"])
+```
+
+The assets are at `/build/assets/...`, which the web server serves from `public` with no PHP worker and no companion. They are not below the module's prefix: a folder such as `public/payments` would make nginx and Apache answer `/payments` themselves, and the module's own page would be lost. `/build` also works when nginx sends the prefix straight to the companion.
+
+A companion made before 0.2 has an empty `public` folder: run `php artisan module:companion` to make the link. `module:companion` warns when the folder has files of its own, and leaves it alone. On Windows, it makes a junction when a symbolic link needs rights it doesn't have.
+
 ## Publish static assets
 
 Put files that Vite does not compile in `Modules/Blog/resources/assets` and publish them to `public/`.

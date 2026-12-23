@@ -7,6 +7,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
+	"go.laravel.com/vite"
 	"go.laravel.com/web"
 )
 
@@ -16,7 +17,20 @@ type details struct {
 }
 
 func uploads(app *laravel.Registrar) {
-	app.API(func(route *routing.Router, _ *config.Config) { route.Post("/blog/upload", upload) })
+	app.API(func(route *routing.Router, _ *config.Config) {
+		route.Post("/blog/upload", upload)
+		route.Get("/blog/assets", assets)
+	})
+}
+
+// assets shows the tags of the module's script, from the app's Vite build.
+func assets(r *web.Request) *web.Response {
+	tags, err := vite.From(r).Tags(r, "Modules/Blog/resources/assets/js/app.js")
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.HTML(string(tags))
 }
 
 func upload(r *web.Request) *web.Response {

@@ -66,10 +66,22 @@ class CompanionGenerator
             'package' => $this->relative($path, $this->package()),
             'go_package' => $this->goPackage($name),
             'login' => $this->login($path),
+            // For the Vite files, which PHP modules share.
+            'lower_name' => strtolower($name),
+            'studly_name' => $name,
+            'kebab_name' => Str::kebab($name),
             ...Versions::replacements(),
         ];
 
-        $files = ['module.json' => 'language-json'] + match ($this->language) {
+        // The app's Vite build takes the module's assets, as it does a PHP module's, and the companion
+        // reads the app's manifest through its public folder.
+        $assets = $plain ? [] : [
+            'vite.config.js' => 'vite',
+            'resources/assets/js/app.js' => 'assets/js/app',
+            'resources/assets/sass/app.scss' => 'assets/sass/app',
+        ];
+
+        $files = ['module.json' => 'language-json'] + $assets + match ($this->language) {
             'rust' => [
                 'Cargo.toml' => 'rust/cargo',
                 'build.rs' => 'rust/build',
@@ -195,6 +207,7 @@ class CompanionGenerator
 
         ksort($modules);
         $replaces = ['package' => $this->relative($folder, $this->package()), ...Versions::replacements()];
+        $this->linkPublic($folder);
 
         [$manifest, $main] = $this->language === 'rust' ? ['Cargo.toml', 'src/main.rs'] : ['go.mod', 'main.go'];
 
@@ -224,6 +237,45 @@ class CompanionGenerator
             'imports' => $this->lines($modules, fn (string $name) => "\n\t\"modules/{$this->goPackage($name)}\""),
             'modules' => $modules === [] ? '' : $this->lines($modules, fn (string $name) => "\n\t\tmodules.Module{Name: \"{$name}\", Package: {$this->goPackage($name)}.New()},")."\n\t",
         ]));
+    }
+
+    /**
+     * Whether the companion's public folder is the app's, so that Laravel Rust's and Laravel Go's
+     * Vite helpers read the app's build manifest and hot file.
+     */
+    public function sharesPublic(): bool
+    {
+        $folder = $this->path();
+
+        return $folder === null || realpath("{$folder}/public") === realpath(public_path());
+    }
+
+    /**
+     * Link the companion's public folder to the app's. A link or a folder with files that is there
+     * already is left alone.
+     */
+    private function linkPublic(string $folder): void
+    {
+        $link = "{$folder}/public";
+
+        if (GeneratorRun::current()?->isDryRun() === true || is_link($link)) {
+            return;
+        }
+
+        if (is_dir($link)) {
+            if ((new \FilesystemIterator($link))->valid()) {
+                return;
+            }
+
+            rmdir($link);
+        }
+
+        $this->files->ensureDirectoryExists($folder);
+
+        if (! @symlink($this->relative($folder, public_path()), $link) && PHP_OS_FAMILY === 'Windows') {
+            // A junction needs no special rights, unlike a symbolic link.
+            exec('mklink /J '.escapeshellarg(str_replace('/', '\\', $link)).' '.escapeshellarg(str_replace('/', '\\', public_path())).' 2>NUL');
+        }
     }
 
     /**

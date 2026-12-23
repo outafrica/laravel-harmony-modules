@@ -121,6 +121,10 @@ A companion gets your app's name, key, address, environment, debug setting and d
 
 It can't take over some database settings: a table prefix, read and write hosts, a socket, a PostgreSQL schema other than `public`, and PDO options such as a MySQL certificate. It then stops and asks you to set its `DATABASE_URL`, instead of connecting without them.
 
+### Pages and assets
+
+A Rust or Go module gets the same `vite.config.js` and `resources/assets` as a PHP module, so your app's Vite build takes its assets. The companion's `public` folder is a link to the app's, so the framework's own Vite helper finds them: `vite.From(r).Tags(r, "Modules/Blog/resources/assets/js/app.js")` in Go, `laravel::view::vite(["Modules/Payments/resources/assets/js/app.js"])` in Rust. They are served from `/build` with the app's own assets.
+
 ### Disabling a module
 
 `module:disable Blog` stops a Rust or Go module without interrupting the others. New requests get a 404 at once, and those already running finish. Its queue, named after it in lower case (`blog`), is paused in its companion, so running jobs finish and the rest wait until it's enabled again. `--wait` holds the command until its requests and jobs are done. The pause is kept in the companion's cache, so set its `CACHE_STORE` to `database` or `redis` under `companions` in `config/modules.php`: the default, `memory`, reaches no worker.

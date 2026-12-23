@@ -40,6 +40,10 @@ class CompanionCommand extends Command
                 $generator->versions($modules);
                 $generator->companion($modules);
                 $this->components->info("The {$language} companion runs ".implode(', ', array_keys($modules)).($login ? ', with the shared login.' : '.'));
+
+                if (! $generator->sharesPublic()) {
+                    $this->components->warn("The public folder of the {$language} companion is not the app's, so its modules' pages can't find the app's Vite build. Make it a link to [".public_path().'].');
+                }
             }
         } catch (CompanionNotConfigured $exception) {
             $this->components->error($exception->getMessage());

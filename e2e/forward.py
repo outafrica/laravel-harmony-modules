@@ -74,6 +74,12 @@ try:
         answer = get(f"/api{path}/upload", data=upload, headers={"Content-Type": f"multipart/form-data; boundary={edge}"})
         check(f"{name}: an upload of 3 MB reaches its API whole", answer == (200, f"spaces|my photo.png|{len(content)}|{sum(content)}"), str(answer)[:300])
 
+        status, tags = get(f"/api{path}/assets")
+        script = re.search(r'src="[^"]*?(/build/assets/[a-z]+-[0-9a-z]+\.js)"', tags)
+        check(f"{name}: its page finds its script in the app's Vite build", status == 200 and script is not None and name.lower() in script.group(1), f"{status} {tags[:300]}")
+        if script:
+            check(f"{name}: the web server serves that script, with no companion", get(script.group(1)) == (200, f'console.log("{name.lower()}");\n'), str(get(script.group(1)))[:200])
+
     addresses = [a for a in re.findall(r"inet (\d+\.\d+\.\d+\.\d+)", subprocess.run(["ifconfig"], capture_output=True, text=True).stdout) if not a.startswith("127.")]
     check("the companions only listen on this machine", not any(listens(port, a) for a in addresses for port in (RUST, GO)), str(addresses))
 
