@@ -123,6 +123,13 @@ check('Blog: module:migrate --seed migrates and seeds a Go module', $status === 
 [$output, $status] = artisan('module:exec go -- migrate:status');
 check('module:exec runs a command of Laravel Go in the Go companion', $status === 0 && str_contains($output, $blog), $output);
 
+foreach (['Payments' => 'payments', 'Blog' => 'blog'] as $name => $queue) {
+    [$output, $status] = artisan("module:disable $name");
+    check("$name: module:disable pauses its queue in its companion", $status === 0 && str_contains($output, ":{$queue}` paused."), $output);
+    [$output, $status] = artisan("module:enable $name");
+    check("$name: module:enable continues its queue", $status === 0 && str_contains($output, ":{$queue}`"), $output);
+}
+
 foreach (['Payments' => 'Refunds', 'Blog' => 'Comments'] as $name => $other) {
     artisan("module:migrate-rollback $name --force");
     [$output, $status] = artisan("module:delete $name --force");

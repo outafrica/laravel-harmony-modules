@@ -13,6 +13,24 @@ php artisan module:disable Blog
 
 The command prints `Disabling Blog Module, old status: Enabled`.
 
+### A module in Rust or Go
+
+A disabled Rust or Go module stops without interrupting the others in its language:
+
+1. New requests get a 404 at once. Requests already running finish.
+2. Its queue, named after it in lower case (`blog`), is paused in its companion. Running jobs finish, and waiting jobs stay until the module is enabled again.
+3. Its scheduled tasks that check `modules.Enabled("Blog")` in Go, or `laravel_harmony_modules::enabled` in Rust, stop running.
+
+Add `--wait` to hold the command until its running requests and jobs have finished, for example before a deploy removes the module:
+
+```bash
+php artisan module:disable Blog --wait
+```
+
+For this, dispatch the module's jobs onto its queue, and run workers for it, such as `php artisan module:exec go queue:work --queue=blog,default`. The pause is kept in the companion's cache store, which is `memory` by default in Laravel Rust and Laravel Go: it reaches no worker, and the companion warns so. Set the companion's `CACHE_STORE` to `database` (it uses the `cache` table) or `redis` under `companions.<language>.environment`.
+
+On several servers, also use the [database activator](/laravel-modules/concepts/status-and-activators/#the-database-activator-for-several-servers), so every server sees the new status.
+
 ## Enable a module
 
 ```bash

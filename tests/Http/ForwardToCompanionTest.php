@@ -29,6 +29,8 @@ class ForwardToCompanionTest extends BaseTestCase
         config(['app.key' => 'base64:'.base64_encode(str_repeat('k', 32))]);
         foreach (['rust', 'go'] as $language) {
             config(["modules.companions.{$language}.path" => base_path("modules/.runtime/{$language}")]);
+            // module:disable and module:enable pause and continue the module's queue in its companion.
+            config(["modules.companions.{$language}.command" => [PHP_BINARY, '-r', 'exit(0);', '--'], "modules.companions.{$language}.build" => null]);
         }
         $this->make('Payments', 'rust');
         $this->make('Blog', 'go');

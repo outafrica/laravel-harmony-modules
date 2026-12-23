@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pauses the queue of a Rust or Go module in its companion when `module:disable` disables it, and continues it on `module:enable`. The queue is named after the module in lower case
+- Adds `--wait` and `--timeout` to `module:disable`: it waits for running requests, then for the module's reserved jobs on a `database` or `redis` queue
+- Adds `modules.Enabled` to the Go package and `enabled` to the Rust package, so a module's scheduled tasks run only while it is enabled. Companions get `MODULES_STATUSES`, which says where the main app keeps statuses
 - Adds the database activator, `'activator' => 'database'`, and `module:statuses-table` to make its table: module statuses for apps on several servers. Its migration copies the statuses of `modules_statuses.json`
 - Rust and Go modules now have their routes while disabled, and answer 404 until enabled, so enabling a module counts at once with cached routes too
 - Adds `versions` to the config: the one version of Rust, Go, Laravel Rust and Laravel Go for every module in those languages. `module:make` writes them, a module that asks for another one stops its companion with a message that names it, and `module:companion` writes them into the companion and every module

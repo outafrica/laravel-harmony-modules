@@ -6,6 +6,7 @@ extern crate self as laravel_harmony_modules;
 
 mod companion;
 mod migrations;
+mod status;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
@@ -24,6 +25,7 @@ use laravel::foundation::ServiceProvider;
 pub use self::migrations::Migrations;
 #[doc(hidden)]
 pub use self::migrations::{Migration, Step};
+pub use self::status::enabled;
 
 /// Compiles a directory of migrations into the module, defining a function that returns
 /// [`Migrations`].

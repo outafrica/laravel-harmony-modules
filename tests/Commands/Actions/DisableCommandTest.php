@@ -70,15 +70,17 @@ class DisableCommandTest extends BaseTestCase
         $this->assertSame(0, $code);
     }
 
-    public function test_it_takes_the_same_arguments_and_options_as_module_enable()
+    public function test_it_takes_the_arguments_and_options_of_module_enable_and_wait()
     {
         $disable = Artisan::all()['module:disable'];
         $enable = Artisan::all()['module:enable'];
 
         $this->assertSame('module:disable', $disable->getName());
         $this->assertSame('Disable an array of modules.', $disable->getDescription());
-        $this->assertSame('module:disable [-a|--all] [--] [<module>...]', $disable->getSynopsis());
+        $this->assertSame('module:disable [--wait] [--timeout TIMEOUT] [-a|--all] [--] [<module>...]', $disable->getSynopsis());
         $this->assertEquals($enable->getDefinition()->getArguments(), $disable->getDefinition()->getArguments());
-        $this->assertEquals($enable->getDefinition()->getOptions(), $disable->getDefinition()->getOptions());
+        $options = $disable->getDefinition()->getOptions();
+        unset($options['wait'], $options['timeout']);
+        $this->assertEquals($enable->getDefinition()->getOptions(), $options);
     }
 }

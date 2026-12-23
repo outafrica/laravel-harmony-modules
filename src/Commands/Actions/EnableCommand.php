@@ -3,6 +3,7 @@
 namespace Nwidart\Modules\Commands\Actions;
 
 use Nwidart\Modules\Commands\BaseCommand;
+use Nwidart\Modules\Support\ModuleQueue;
 
 class EnableCommand extends BaseCommand
 {
@@ -35,6 +36,11 @@ class EnableCommand extends BaseCommand
         $this->components->task("Enabling <fg=cyan;options=bold>{$module->getName()}</> Module, old status: $status", function () use ($module) {
             $module->enable();
         });
+
+        if (! $module->isPhp() && ! ModuleQueue::pause($module, false, $this->output)) {
+            $this->components->warn('The queue ['.ModuleQueue::name($module)."] of module [{$module->getName()}] could not be continued, so its waiting jobs stay until [php artisan module:exec {$module->getLanguage()} queue:continue ".ModuleQueue::name($module).'] runs.');
+            $this->markAsFailed();
+        }
     }
 
     #[\Override]

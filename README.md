@@ -121,6 +121,24 @@ A companion gets your app's name, key, address, environment, debug setting and d
 
 It can't take over some database settings: a table prefix, read and write hosts, a socket, a PostgreSQL schema other than `public`, and PDO options such as a MySQL certificate. It then stops and asks you to set its `DATABASE_URL`, instead of connecting without them.
 
+### Disabling a module
+
+`module:disable Blog` stops a Rust or Go module without interrupting the others. New requests get a 404 at once, and those already running finish. Its queue, named after it in lower case (`blog`), is paused in its companion, so running jobs finish and the rest wait until it's enabled again. `--wait` holds the command until its requests and jobs are done. The pause is kept in the companion's cache, so set its `CACHE_STORE` to `database` or `redis` under `companions` in `config/modules.php`: the default, `memory`, reaches no worker.
+
+The framework runs scheduled tasks whatever the module's status, so a module's task checks it itself:
+
+```go
+schedule.Call(prune).Daily().When(modules.Enabled("Blog"))
+```
+
+```rust
+schedule.call(prune).daily().when(|manager: Inject<DatabaseManager>| async move {
+    laravel_harmony_modules::enabled(&manager.default_connection()?, "Blog").await
+});
+```
+
+The check reads the status where the main app keeps it: the table of the database activator, which apps on several servers need, or `modules_statuses.json`.
+
 ### In production
 
 By default, a companion is compiled when you run a command. On a server without Rust or Go, build the program first and give its full path in `MODULES_RUST_COMPANION` or `MODULES_GO_COMPANION`.
