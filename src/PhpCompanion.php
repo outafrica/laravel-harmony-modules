@@ -5,6 +5,7 @@ namespace Nwidart\Modules;
 use Composer\Autoload\ClassLoader;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Contracts\Foundation\Application as ApplicationContract;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\ApplicationBuilder;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -46,6 +47,13 @@ final class PhpCompanion
                 // First of all, so nothing else runs for a request from anyone but the main app.
                 $middleware->prepend(OnlyTheMainApp::class);
                 $middleware->trustProxies(at: ['127.0.0.1', '::1']);
+            })
+            // The app's own withMiddleware() starts the middleware afresh, without this. The kernel reads its
+            // middleware once the app has booted, so put it back first then.
+            ->booted(function (Application $app) {
+                if ($app->resolved(HttpKernel::class)) {
+                    $app->make(HttpKernel::class)->prependMiddleware(OnlyTheMainApp::class);
+                }
             });
     }
 
