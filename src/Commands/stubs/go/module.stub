@@ -2,6 +2,7 @@
 package $GO_PACKAGE$
 
 import (
+	modules "github.com/outafrica/laravel-harmony-modules/go"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
@@ -20,10 +21,13 @@ func (Module) Register(app *laravel.Registrar) error {
 	app.Web(func(route *routing.Router, _ *config.Config) {
 		route.Get("/$LOWER$", index)
 	})
-	app.Migrations(migrations.All...)
 
 	return nil
 }
+
+// Migrations are the module's migrations. Laravel's migrate runs them, and
+// php artisan module:migrate-rollback $NAME$ undoes them.
+func (Module) Migrations() []modules.Migration { return migrations.All }
 
 // Seeders are the module's seeders, for php artisan module:seed $NAME$.
 func (Module) Seeders() []laravel.Seeder { return seeders.All }

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Rolls back Go modules with the released Laravel Go 0.5.0, instead of our version of it. A Go module now gives its migrations from a `Migrations` method, as `modules.Migration`, which has the `Down` that Laravel's `db.Migration` lacks
+- Adds `ProhibitDestructiveCommands` to the Go package, in place of the config field that only our version of Laravel Go had
+
+To move a Go module made with 0.1: in `database/migrations/migrations.go`, import `modules "github.com/outafrica/laravel-harmony-modules/go"` and change `[]db.Migration` to `[]modules.Migration`. In `module.go`, take out `app.Migrations(migrations.All...)` and add `func (Module) Migrations() []modules.Migration { return migrations.All }`. In the module's `go.mod`, take out the `replace go.laravel.com` line, require `go.laravel.com v0.5.0`, and require and replace `github.com/outafrica/laravel-harmony-modules/go` as the companion's `go.mod` does. `module:make` and `module:companion` take it out of the companion's `go.mod` themselves.
+
 ## 0.1.2 (2026-12-17)
 
 - Signs the `v<version>` tag with gitsign in the release workflow. SECURITY.md says how to check it

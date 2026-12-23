@@ -2,8 +2,10 @@ module modules/$GO_PACKAGE$
 
 go 1.27
 
-require go.laravel.com v0.3.0
+require (
+	github.com/outafrica/laravel-harmony-modules/go v0.0.0
+	go.laravel.com v0.5.0
+)
 
-// No release of Laravel Go has Down yet: https://github.com/laravel/go-framework/pull/680
-replace go.laravel.com => $GO_FRAMEWORK$
+replace github.com/outafrica/laravel-harmony-modules/go => $PACKAGE$
 $LOGIN$

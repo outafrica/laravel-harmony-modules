@@ -76,8 +76,21 @@ cp "$work/old/Modules/Refunds/database/migrations/"* Modules/Refunds/database/mi
 sed 's|laravel::db::migrations!|laravel_harmony_modules::migrations!|; s|app.migrations().add(migrations());|migrations().register(app);|' "$work/old/Modules/Refunds/src/lib.rs" > Modules/Refunds/src/lib.rs
 rm Modules/Comments/module.go
 cp "$work/old/Modules/Comments/comments.go" Modules/Comments/
-# The Go companion honours PROHIBIT_DESTRUCTIVE_COMMANDS, as theirs does. An app changes this file as it likes.
-cp "$e2e/login/main.go" Modules/.runtime/go/main.go
+# Theirs give Laravel's db.Migration a Down, which only a branch of Laravel Go has. Ours give it in a
+# Migrations method, as module:make writes them.
+for file in Modules/Blog/blog.go Modules/Comments/comments.go; do
+    grep -q 'Down:' "$file" || continue
+    perl -0pi -e '
+        my ($type) = /^type (\w+) struct/m;
+        s/\tapp\.Migrations\((.*?)\)\n(?=\n|\t(?:app\.|return))//s or die "no app.Migrations in $ARGV\n";
+        my $list = $1;
+        s/db\.Migration/modules.Migration/g;
+        $list =~ s/db\.Migration/modules.Migration/g;
+        s|"go.laravel.com/db"|modules "github.com/outafrica/laravel-harmony-modules/go"|;
+        $_ .= "\nfunc (*$type) Migrations() []modules.Migration {\n\treturn []modules.Migration{$list}\n}\n";
+    ' "$file"
+    gofmt -s -w "$file"
+done
 
 # Their scripts prepare and serve the app. These do it as the README of this package says.
 cat > ../setup.sh <<'SH'
@@ -117,9 +130,9 @@ SH
 printf '#!/bin/bash\necho "ok    see run.sh"\n' > ../forward.py
 # Their stand-in says "no module" for a module that doesn't exist, and this package "does not exist".
 sed -i.bak "s|'no module'|'does not exist'|" ../rollback.php
-# Laravel Rust 0.3.0 can't prohibit its own migrate:fresh. Their Rust companion gets that from a branch of
-# Laravel Rust, which this package doesn't build with, so that check runs for Go only.
-perl -0pi -e 's/(    \[\$output, \$status\] = in\(\$language, \[.migrate:fresh.*?\n    check\(.*?\n)/    if (\$language === "go") {\n$1    }\n/s' ../rollback.php
+# Neither Laravel Rust 0.3.0 nor Laravel Go 0.5.0 can prohibit its own migrate:fresh. Their companions get
+# that from branches of both, which this package doesn't build with, so that check doesn't run.
+perl -0pi -e 's/    \[\$output, \$status\] = in\(\$language, \[.migrate:fresh.*?\n    check\(.*?\n//s or die "no migrate:fresh check in rollback.php\n"' ../rollback.php
 export SANCTUM_EXPIRATION=600 # As in their serve.sh
 ../databases.sh "${@:-sqlite}"
 (cd Modules/.runtime/rust && cargo fmt --check -p companion && cargo clippy -q -- -D warnings)

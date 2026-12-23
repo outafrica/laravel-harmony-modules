@@ -58,6 +58,18 @@ jobs:
     name: Go
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # TestTheLockIsLaravels checks the rollback's lock against Laravel Go's migrate on both.
+    services:
+      mysql:
+        image: mysql:8.4
+        ports: ['3306'] # Docker picks a free port on the runner
+        env: { MYSQL_DATABASE: harmony, MYSQL_USER: harmony, MYSQL_PASSWORD: harmony, MYSQL_RANDOM_ROOT_PASSWORD: 'yes' }
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -uharmony -pharmony" --health-interval 5s --health-retries 20
+      postgres:
+        image: postgres:17
+        ports: ['5432']
+        env: { POSTGRES_DB: harmony, POSTGRES_USER: harmony, POSTGRES_PASSWORD: harmony }
+        options: --health-cmd "pg_isready -U harmony" --health-interval 5s --health-retries 20
     defaults:
       run:
         working-directory: go
@@ -71,6 +83,9 @@ jobs:
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
+        env:
+          MODULES_TEST_MYSQL_URL: mysql://harmony:harmony@127.0.0.1:${{ job.services.mysql.ports['3306'] }}/harmony
+          MODULES_TEST_POSTGRES_URL: postgres://harmony:harmony@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/harmony?sslmode=disable
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   rust:

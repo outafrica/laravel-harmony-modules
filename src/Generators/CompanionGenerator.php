@@ -20,9 +20,6 @@ class CompanionGenerator
 {
     public const LANGUAGES = ['rust', 'go'];
 
-    /** Our version of Laravel Go, whose migrations have a Down. */
-    private const GO_FRAMEWORK = 'github.com/outafrica/go-framework v0.0.0-20261213160710-2be65b5b948f';
-
     /** What finds laravel-harmony in Cargo.toml or go.mod. */
     public const LOGIN_LINE = '~^\s*(?:require\s+)?(?:laravel-harmony = |github\.com/outafrica/laravel-harmony/go v)~m';
 
@@ -67,7 +64,6 @@ class CompanionGenerator
             'migration' => $migration,
             'package' => $this->relative($path, $this->package()),
             'go_package' => $this->goPackage($name),
-            'go_framework' => self::GO_FRAMEWORK,
             'login' => $this->login($path),
         ];
 
@@ -147,14 +143,14 @@ class CompanionGenerator
 
         if (! $this->files->exists($list)) {
             $contents = (string) new Stub('/go/migrations.stub', ['name' => $module, 'entry' => $entry]);
-            $note = "Add app.Migrations(migrations.All...) to the Register method in module.go, with the import \"modules/{$this->goPackage($module)}/database/migrations\", so that the module's migrations run.";
+            $note = "Add func (Module) Migrations() []modules.Migration { return migrations.All } to module.go, with the imports \"modules/{$this->goPackage($module)}/database/migrations\" and modules \"github.com/outafrica/laravel-harmony-modules/go\", so that the module's migrations run and can be rolled back.";
         } else {
             $contents = $this->files->get($list);
-            $start = strpos($contents, 'var All = []db.Migration{');
+            $start = strpos($contents, 'var All = []modules.Migration{');
             $end = $start === false ? false : strpos($contents, "\n}", $start);
 
             if ($end === false) {
-                throw new \InvalidArgumentException("{$list} has no var All = []db.Migration{...} to add the migration to.");
+                throw new \InvalidArgumentException("{$list} has no var All = []modules.Migration{...} to add the migration to. A module made with 0.1 lists db.Migration there: the CHANGELOG says how to move it to modules.Migration.");
             }
 
             $contents = substr_replace($contents, "\n".rtrim($entry, "\n"), $end, 0);
@@ -196,7 +192,7 @@ class CompanionGenerator
         }
 
         ksort($modules);
-        $replaces = ['package' => $this->relative($folder, $this->package()), 'go_framework' => self::GO_FRAMEWORK];
+        $replaces = ['package' => $this->relative($folder, $this->package())];
 
         [$manifest, $main] = $this->language === 'rust' ? ['Cargo.toml', 'src/main.rs'] : ['go.mod', 'main.go'];
 
@@ -280,6 +276,8 @@ class CompanionGenerator
     private function goMod(string $content, string $folder, array $modules): string
     {
         $content = rtrim((string) preg_replace('/^\s*(?:require\s+|replace\s+)?(?:modules\/\w+|github\.com\/outafrica\/laravel-harmony\/go) (?:v0\.0\.0|=>).*\n?/m', '', $content))."\n";
+        // Companions made with 0.1 used our version of Laravel Go for rollbacks. The released one is enough now.
+        $content = (string) preg_replace('/^[ \t]*(?:\/\/ No release of Laravel Go has Down yet|(?:replace[ \t]+)?go\.laravel\.com => github\.com\/outafrica\/go-framework ).*\n/m', '', $content);
 
         return $content.$this->login($folder).$this->lines($modules, fn (string $name, string $path) => "\nrequire modules/{$this->goPackage($name)} v0.0.0\n"
             ."\nreplace modules/{$this->goPackage($name)} => {$this->relative($folder, $path)}\n");

@@ -15,13 +15,13 @@ import (
 	"go.laravel.com/schema"
 )
 
-// blog has two migrations and two seeders.
+// blog has two migrations that can be rolled back, and two seeders.
 type blog struct{}
 
-func (blog) Register(app *laravel.Registrar) error {
-	app.Migrations(table("2026_01_01_000000_create_posts_table", "posts"), table("2026_01_02_000000_create_votes_table", "votes"))
+func (blog) Register(*laravel.Registrar) error { return nil }
 
-	return nil
+func (blog) Migrations() []Migration {
+	return []Migration{table("2026_01_01_000000_create_posts_table", "posts"), table("2026_01_02_000000_create_votes_table", "votes")}
 }
 
 func (blog) Seeders() []laravel.Seeder {
@@ -38,17 +38,19 @@ func (blog) Seeders() []laravel.Seeder {
 	}
 }
 
-// shop has one migration and no seeders.
+// shop has one migration, which it adds to the app itself, so it has no Down,
+// and no seeders.
 type shop struct{}
 
 func (shop) Register(app *laravel.Registrar) error {
-	app.Migrations(table("2026_01_01_100000_create_orders_table", "orders"))
+	migration := table("2026_01_01_100000_create_orders_table", "orders")
+	app.Migrations(db.Migration{Name: migration.Name, Run: migration.Run})
 
 	return nil
 }
 
-func table(name, table string) db.Migration {
-	return db.Migration{
+func table(name, table string) Migration {
+	return Migration{
 		Name: name,
 		Run: func(ctx context.Context) error {
 			return schema.Create(ctx, table, func(t *schema.Blueprint) { t.ID() })
@@ -61,13 +63,49 @@ func client(t *testing.T, environment config.Environment, prohibit bool) *larave
 	cfg := laraveltest.Config()
 	cfg.App.Env = environment
 	cfg.Database.URL = "sqlite://" + filepath.Join(t.TempDir(), "database.sqlite")
-	cfg.Database.ProhibitDestructiveCommands = prohibit
 
 	return laraveltest.New(t, laravel.Options{
 		Config:   cfg,
 		Drivers:  []db.Driver{sqlite.Driver},
-		Packages: []laravel.Package{New(Module{"Blog", blog{}}, Module{"Shop", shop{}})},
+		Packages: []laravel.Package{New(Module{"Blog", blog{}}, Module{"Shop", shop{}}).ProhibitDestructiveCommands(prohibit)},
 	})
+}
+
+func TestRollbackUndoesTheLatestBatchOfOneModule(t *testing.T) {
+	c := client(t, config.Testing, false)
+	c.Command("module:migrate Blog").AssertSuccessful()
+	c.Command("module:migrate Shop").AssertSuccessful()
+
+	c.Command("module:migrate-rollback Blog").AssertSuccessful().AssertErrorOutputContains("2 migrations rolled back.")
+	c.Command("module:migrate-status Blog --json").AssertOutputContains(`"ran":false,"batch":null},{"name":"2026_01_02_000000_create_votes_table","ran":false`)
+	c.Command("module:migrate-status Shop --json").AssertOutputContains(`"ran":true,"batch":2`)
+	c.Command("module:migrate-rollback Blog").AssertSuccessful().AssertErrorOutputContains("No migrations to roll back.")
+}
+
+func TestAMigrationWithoutDownIsNeverHalfRolledBack(t *testing.T) {
+	c := client(t, config.Testing, false)
+	c.Command("module:migrate Shop").AssertSuccessful()
+
+	c.Command("module:migrate-rollback Shop").AssertFailed().
+		AssertErrorOutputContains("nothing was rolled back, because the migration `2026_01_01_100000_create_orders_table` has no Down function")
+	c.Command("module:migrate-status Shop --json").AssertOutputContains(`"ran":true,"batch":1`)
+}
+
+func TestAProhibitedRollbackNeverRuns(t *testing.T) {
+	c := client(t, config.Production, true)
+	c.Command("module:migrate Blog --force").AssertSuccessful()
+
+	c.Command("module:migrate-rollback Blog --force").AssertExitCode(1).
+		AssertErrorOutputContains("This command is prohibited from running in this environment.")
+	c.Command("module:migrate-status Blog --json").AssertOutputContains(`"ran":true,"batch":1},{"name":"2026_01_02_000000_create_votes_table","ran":true`)
+}
+
+func TestModulesMigrationsRunWithLaravelsMigrate(t *testing.T) {
+	c := client(t, config.Testing, false)
+
+	c.Command("migrate").AssertSuccessful()
+	c.Command("module:migrate-status Blog --json").AssertOutputContains(`"ran":true,"batch":1},{"name":"2026_01_02_000000_create_votes_table","ran":true,"batch":1}`)
+	c.Command("module:migrate-status Shop --json").AssertOutputContains(`"ran":true,"batch":1`)
 }
 
 func TestResetUndoesEveryBatchOfOneModule(t *testing.T) {
