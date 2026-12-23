@@ -33,6 +33,8 @@ Run `module:serve` beside `serve`, under the same process manager. It builds and
 
 In production, build the companion first and give its path in `MODULES_GO_COMPANION`.
 
+Laravel Rust reads the `.env` in the folder where it runs. If the Rust app shares a PHP app's modules, run it from its own folder, and point `MODULES_PATH` and `MODULES_STATUSES` at the PHP app's.
+
 ## Settings
 
 The settings are environment variables:
