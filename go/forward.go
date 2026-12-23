@@ -87,7 +87,8 @@ func (f *Forward) Handle(r *web.Request, next web.Next) *web.Response {
 		return next(r)
 	}
 
-	return web.WrapHandler(&httputil.ReverseProxy{
+	var w http.ResponseWriter
+	proxy := &httputil.ReverseProxy{
 		Transport:     f.transports[c.language],
 		FlushInterval: -1,
 		// ReverseProxy has already removed the headers that describe one
@@ -123,6 +124,11 @@ func (f *Forward) Handle(r *web.Request, next web.Next) *web.Response {
 			}
 			// This app sends the same request ID itself.
 			res.Header.Del(web.RequestIDHeader)
+			// The companion's headers replace those that this app's middleware set before it, such as
+			// SecurityHeaders: the proxy adds them to this app's own.
+			for name := range res.Header {
+				w.Header().Del(name)
+			}
 			if !f.shared {
 				underPrefix(res, "/"+route.prefix)
 			}
@@ -142,7 +148,12 @@ func (f *Forward) Handle(r *web.Request, next web.Next) *web.Response {
 			}
 			http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
 		},
-	})(r)
+	}
+
+	return web.WrapHandler(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		w = writer
+		proxy.ServeHTTP(writer, request)
+	}))(r)
 }
 
 // find returns the module that owns the address: its first segment, or
