@@ -8,6 +8,7 @@ use Nwidart\Modules\Contracts\RepositoryInterface;
 use Nwidart\Modules\Exceptions\CompanionNotConfigured;
 use Nwidart\Modules\Migrations\Migrator;
 use Nwidart\Modules\Module;
+use Nwidart\Modules\PhpCompanion;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
@@ -25,7 +26,8 @@ final class MigrationNames
 
     /**
      * Read the names: the files of the app and of each PHP module, and what the companion of each
-     * other language lists for its modules. It builds the companions as module:migrate does.
+     * other language lists for its modules. It builds the companions as module:migrate does. In a PHP
+     * companion, only the PHP modules count.
      *
      * @throws CompanionNotConfigured When a language has modules but no companion.
      * @throws \RuntimeException When a companion can't list its modules' migrations.
@@ -51,7 +53,9 @@ final class MigrationNames
             $modules[$module->getName()] = array_keys($laravelMigrator->getMigrationFiles($paths));
         }
 
-        foreach (array_keys($languages) as $language) {
+        // A PHP companion runs only the PHP modules: those in other languages are its main app's, which
+        // runs their companions itself.
+        foreach (PhpCompanion::isOn($laravel) ? [] : array_keys($languages) as $language) {
             $modules += self::fromCompanion($language, $errors);
         }
 

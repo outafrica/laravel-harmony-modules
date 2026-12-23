@@ -23,3 +23,4 @@ Design: harmony docs/plans/2026-12-23-php-modules-in-go-rust-apps-design.md (com
 - Go's and Rust's cache and session tables have another shape (timestamp expiration), so the companion keeps its own: `redis` and table-less session drivers stay, anything else becomes `file`. Only PHP workers read a paused PHP queue, and they share the file store.
 - A generated PHP module's route is `/shops` (plural), outside its prefix `shop`: the main app forwards only below the prefix, so the guide says to put routes there and the e2e adds `/shop`.
 - Go's and Rust's tests fake `php` with a script; Rust's console harness doesn't capture child output, so the script writes to a file.
+- `module:migrate` checks migration names across languages by asking each companion (`MigrationNames::collect`). In a PHP companion it must not: the other languages' companions are the main app's, and their default paths are relative to the main app's folder. It checks only the PHP modules there.

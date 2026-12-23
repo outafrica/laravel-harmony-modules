@@ -8,6 +8,7 @@ use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 use Nwidart\Modules\Activators\DatabaseActivator;
 use Nwidart\Modules\Activators\FileActivator;
@@ -185,6 +186,15 @@ class PhpCompanionTest extends BaseTestCase
     public function a_php_modules_classes_load_from_its_own_composer_json(): void
     {
         $this->assertTrue(class_exists('Modules\\Shop\\Greeting'));
+    }
+
+    #[Test]
+    public function module_migrate_checks_only_the_php_modules_it_runs(): void
+    {
+        // Payments, in Rust, is the main app's to run: there is no Rust companion beside this one.
+        $status = $this->artisan('module:migrate', ['module' => ['Shop'], '--force' => true]);
+
+        $this->assertSame(0, $status, Artisan::output());
     }
 
     #[Test]
