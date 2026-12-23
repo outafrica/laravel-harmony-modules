@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A Laravel Go app made with `modules.New` can hold modules in Rust: it forwards their addresses to a companion, and gets `module:serve`, `module:exec`, `module:enable`, `module:disable` and `module:list`. A disabled module answers 404 at once, in Go too, and its queue is paused. The `module:migrate` commands hand a Rust module to its companion directly, so `MODULES_RUNNER` is gone.
 - Adds a guide to deploying Rust and Go modules to Laravel Cloud. It follows Cloud's documentation and hasn't been tried on Cloud.
 - Gives Rust and Go modules the `vite.config.js` and `resources/assets` of a PHP module, so the app's Vite build takes their assets, and links a companion's `public` folder to the app's, so Laravel Rust's and Laravel Go's Vite helpers read the app's manifest. Run `module:companion` for a companion made before
 - Pauses the queue of a Rust or Go module in its companion when `module:disable` disables it, and continues it on `module:enable`. The queue is named after the module in lower case

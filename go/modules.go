@@ -1,6 +1,11 @@
 // Package modules adds modules to a Laravel Go app by name, with commands for
 // one module: module:migrate, module:migrate-rollback, module:migrate-reset,
 // module:migrate-status and module:seed.
+//
+// In a main app, made with New, it also runs the app's modules in Rust in a
+// companion beside the app: it forwards their addresses to it, and adds
+// module:serve, module:exec, module:enable, module:disable and module:list.
+// Companion makes the other side: the app that a main app forwards to.
 package modules
 
 import (
@@ -10,11 +15,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io/fs"
 	"net/http"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/event"
 	"go.laravel.com/factory"
+	laravelmiddleware "go.laravel.com/middleware"
 	"go.laravel.com/str"
 	"go.laravel.com/web"
 )
@@ -85,9 +87,71 @@ func (m *Modules) Register(app *laravel.Registrar) error {
 		}
 	}
 	shared := command{modules: m.modules, env: app.Env(), prohibited: m.prohibited}
+	if !m.companion {
+		main, err := m.main(app)
+		if err != nil {
+			return err
+		}
+		shared.app = main
+	}
 	app.Commands(&migrate{command: shared}, &rollback{command: shared}, &reset{command: shared}, &status{command: shared}, &seed{command: shared}, &names{command: shared})
 
 	return nil
+}
+
+// main adds what a main app needs for modules in other languages: the
+// forwarding to their companions, the statuses table when MODULES_STATUSES
+// names one, and module:serve, module:exec, module:enable, module:disable and
+// module:list.
+func (m *Modules) main(app *laravel.Registrar) (*mainApp, error) {
+	env, cfg := app.Env(), app.Config()
+	folder := modulesFolder(env, cfg)
+	list, err := discover(folder)
+	if err != nil {
+		return nil, err
+	}
+	main := &mainApp{env: env, folder: folder, store: statusStore(env, cfg), found: list, own: m.modules, companions: map[string]*companion{}}
+	// modules.Enabled reads it in this app, as it reads MODULES_STATUSES in a companion.
+	own := map[string]bool{}
+	for _, module := range m.modules {
+		own[strings.ToLower(module.Name)] = true
+	}
+	mainApps.Store(mainStatuses{store: main.store, own: own})
+	if table, ok := strings.CutPrefix(main.store, "table:"); ok {
+		if !statusTable.MatchString(table) {
+			return nil, fmt.Errorf("modules: MODULES_STATUSES names the table %q, which is not a table name", table)
+		}
+		app.Migrations(statusesMigration(table))
+	}
+	for _, language := range []string{"rust"} {
+		c, err := companionFor(language, env, cfg, folder)
+		if err != nil {
+			main.problem = err
+		} else {
+			main.companions[language] = c
+		}
+	}
+
+	// The app's own modules answer 404 too while disabled, below their prefix.
+	routes := slices.Clone(list)
+	for _, own := range m.modules {
+		if !slices.ContainsFunc(list, func(module found) bool { return strings.EqualFold(module.Name, own.Name) }) {
+			routes = append(routes, found{Name: own.Name, Language: "go", Prefix: strings.ToLower(own.Name)})
+		}
+	}
+	forward := newForward(routes, main.companions, main.store, secret(env), cfg.App.Debug, sharedLogin(cfg))
+	app.Middleware(func(middleware *laravel.Middleware) {
+		// Right after the host is checked: the companion runs the rest itself.
+		index := slices.IndexFunc(middleware.Global, func(own web.Middleware) bool {
+			_, ok := own.(laravelmiddleware.TrustHosts)
+
+			return ok
+		})
+		middleware.Global = slices.Insert(middleware.Global, index+1, web.Middleware(forward))
+	})
+	app.Commands(&serve{app: main}, &execute{app: main}, &toggle{app: main, enable: true}, &toggle{app: main}, &listing{app: main})
+
+	return main, nil
 }
 
 // onlyTheMainApp refuses a request without the secret.
@@ -113,6 +177,9 @@ type seeded interface {
 // command is what the commands share: they take one module, and hand a module
 // in another language to its companion. Those with force ask in production.
 type command struct {
+	// app is the main app, which hands a module in another language to its
+	// companion. A companion has none.
+	app        *mainApp
 	modules    modules
 	env        *config.Env
 	prohibited bool
@@ -136,12 +203,12 @@ func (m *command) find(ctx context.Context, c *console.Console, name string, opt
 	if index := slices.IndexFunc(m.modules, func(own Module) bool { return own.Name == module }); index >= 0 {
 		return &m.modules[index], nil
 	}
-	if language := language(module); language != "" && language != "go" {
+	if other, ok := m.other(module); ok {
 		if m.force {
 			options = append(options, "--force")
 		}
 
-		return nil, handOver(ctx, c, append([]string{"exec", language, name, module}, options...))
+		return nil, m.app.run(ctx, c, other.Language, append([]string{name, other.Name}, options...)...)
 	}
 	var names []string
 	for _, own := range m.modules {
@@ -491,36 +558,19 @@ func (s *seed) Run(ctx context.Context, c *console.Console) error {
 	return nil
 }
 
-// handOver runs the same command in the companion that has the module, which
-// asks in production and respects the prohibition itself.
-func handOver(ctx context.Context, c *console.Console, arguments []string) error {
-	command := exec.CommandContext(ctx, os.Getenv("MODULES_RUNNER"), arguments...)
-	command.Stdin, command.Stdout, command.Stderr = os.Stdin, c.Stdout(), c.Stderr()
-	err := command.Run()
-	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
-		return console.Exit(max(exit.ExitCode(), 1))
+// other finds a module in another language, which its companion has, by
+// the exact name of its folder. Only the main app hands a module over.
+func (m *command) other(name string) (found, bool) {
+	if m.app == nil {
+		return found{}, false
+	}
+	for _, module := range m.app.found {
+		if module.Name == name && module.Language != "go" {
+			return module, true
+		}
 	}
 
-	return err
-}
-
-// language reads the language of a module from its module.json. Only the main
-// app knows the folder, so only it hands a module over.
-func language(name string) string {
-	folder := os.Getenv("MODULES_PATH")
-	if folder == "" || !fs.ValidPath(name) || strings.Contains(name, "/") {
-		return ""
-	}
-	content, err := os.ReadFile(filepath.Join(folder, name, "module.json"))
-	if err != nil {
-		return ""
-	}
-	module := struct{ Language string }{Language: "php"}
-	if json.Unmarshal(content, &module) != nil {
-		return ""
-	}
-
-	return module.Language
+	return found{}, false
 }
 
 // names prints the migration names of every module, so that php artisan

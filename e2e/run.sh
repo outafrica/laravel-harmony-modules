@@ -101,6 +101,42 @@ for name in Refunds Comments; do
 done
 echo "programs that are already built work"
 
+# A cache that every process shares, so that module:disable can pause a module's queue. The database was wiped above.
+# Laravel Go and Laravel Rust store its expiration as a timestamp, and Laravel PHP as an integer, so not PHP's own.
+quietly php artisan migrate --force --realpath --path="$e2e/cache"
+
+# A Laravel Go app that shares this app's modules: Blog is compiled in, and Payments runs in the Rust companion,
+# which is already built. It runs from its own folder, as Laravel Go reads the .env where it runs and rejects some of
+# PHP's settings, and gets only the settings it needs; MODULES_PATH and MODULES_STATUSES name this app's.
+goapp="$work/go app" here=$PWD
+mkdir "$goapp" && cp "$e2e/goapp/main.go" "$goapp/"
+cat > "$goapp/go.mod" <<EOF
+module goapp
+
+go 1.27
+
+require (
+	github.com/outafrica/laravel-harmony-modules/go v0.0.0
+	go.laravel.com v0.5.0
+	modules/blog v0.0.0
+)
+
+replace github.com/outafrica/laravel-harmony-modules/go => "$PWD/vendor/outafrica/laravel-harmony-modules/go"
+
+replace modules/blog => "$PWD/Modules/Blog"
+EOF
+(cd "$goapp" && go build -mod=mod -o app .)
+case $DB_CONNECTION in
+    sqlite) database_url="sqlite://$DB_DATABASE" ;;
+    mysql) database_url="mysql://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_DATABASE" ;;
+    pgsql) database_url="postgres://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_DATABASE?sslmode=disable" ;;
+esac
+(cd "$goapp" && env -i PATH="$PATH" HOME="$HOME" GO_APP="$goapp/app" APP_BASE_PATH="$goapp" MODULES_PATH="$here/Modules" \
+    MODULES_STATUSES="file:$here/modules_statuses.json" APP_ENV=local APP_KEY="$(sed -n 's/^APP_KEY=//p' "$here/.env")" \
+    APP_URL=http://127.0.0.1:8795 SERVER_PORT=8795 MODULES_RUST_PORT=8796 MODULES_RUST_COMPANION="$MODULES_RUST_COMPANION" CACHE_STORE=database \
+    DATABASE_URL="$database_url" ${GOCOVERDIR:+GOCOVERDIR="$GOCOVERDIR"} ${LLVM_PROFILE_FILE:+LLVM_PROFILE_FILE="$LLVM_PROFILE_FILE"} \
+    python3 "$e2e/goapp.py")
+
 if [ -n "$coverage" ]; then
     go tool covdata textfmt -i="$coverage/go" -o "$coverage/go.out"
     tools=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin

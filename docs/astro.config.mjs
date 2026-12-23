@@ -79,6 +79,7 @@ export default defineConfig({
                                 'guides/modules/change-the-location-and-namespace',
                                 'guides/modules/control-the-load-order',
                                 'guides/modules/scan-extra-locations',
+                                'guides/modules/use-a-go-app-as-the-main-app',
                             ],
                         },
                         {

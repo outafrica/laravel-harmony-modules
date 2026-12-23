@@ -25,13 +25,13 @@ func TestEnabledReadsTheMainAppsTable(t *testing.T) {
 	}
 
 	for name, want := range map[string]bool{"Blog": true, "blog": true, "Shop": false, "Unknown": false} {
-		got, err := enabled(ctx, conn, "table:module_statuses", name)
+		got, err := enabled(ctx, conn, "table:module_statuses", name, false)
 		if err != nil || got != want {
 			t.Errorf("enabled(%q) = %v, %v; want %v", name, got, err, want)
 		}
 	}
 
-	if _, err := enabled(ctx, conn, "table:module_statuses; drop table x", "Blog"); err == nil {
+	if _, err := enabled(ctx, conn, "table:module_statuses; drop table x", "Blog", false); err == nil {
 		t.Error("a store that is not a table name was used")
 	}
 }
@@ -43,19 +43,23 @@ func TestEnabledReadsTheMainAppsFile(t *testing.T) {
 	}
 
 	for name, want := range map[string]bool{"Blog": true, "BLOG": true, "Shop": false, "Unknown": false} {
-		got, err := enabled(context.Background(), nil, "file:"+file, name)
+		got, err := enabled(context.Background(), nil, "file:"+file, name, false)
 		if err != nil || got != want {
 			t.Errorf("enabled(%q) = %v, %v; want %v", name, got, err, want)
 		}
 	}
 
-	if got, err := enabled(context.Background(), nil, "file:"+file+".missing", "Blog"); err != nil || got {
+	if got, err := enabled(context.Background(), nil, "file:"+file+".missing", "Blog", false); err != nil || got {
 		t.Errorf("a missing file gave %v, %v; want every module disabled", got, err)
 	}
 }
 
 func TestWithoutAStoreEveryModuleIsEnabled(t *testing.T) {
 	t.Setenv("MODULES_STATUSES", "")
+	// A main app made in another test keeps its statuses here.
+	previous, _ := mainApps.Load().(mainStatuses)
+	mainApps.Store(mainStatuses{})
+	t.Cleanup(func() { mainApps.Store(previous) })
 	got, err := Enabled("Blog")(context.Background())
 	if err != nil || !got {
 		t.Errorf("Enabled = %v, %v; want true", got, err)
