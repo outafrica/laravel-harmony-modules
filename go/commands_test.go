@@ -197,22 +197,37 @@ func TestAnUnknownModuleIsRefusedWithTheModulesThatExist(t *testing.T) {
 		AssertErrorOutputContains("there's no module `Missing` here; the modules are `Blog`, `Shop`")
 }
 
-// companions makes a modules folder with a Rust module, Payments, and a runner
-// that prints what it was asked to run and exits with 3.
-func companions(t *testing.T) {
+// companions makes a modules folder with a Rust module, Payments, its
+// companion folder, a statuses file, and a companion program that says what
+// it was asked to run and exits with 3. It returns the modules folder.
+func companions(t *testing.T) string {
 	folder := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(folder, "Payments"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(folder, "Payments", "module.json"), []byte(`{"name": "Payments", "language": "rust"}`), 0o644); err != nil {
+	if err := os.MkdirAll(filepath.Join(folder, ".runtime", "rust"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	runner := filepath.Join(t.TempDir(), "runner")
-	if err := os.WriteFile(runner, []byte("#!/bin/sh\necho \"runner got: $*\"\nexit 3\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(folder, "Payments", "module.json"), []byte(`{"name": "Payments", "language": "rust", "routes": {"prefix": "payments"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	program := filepath.Join(t.TempDir(), "companion")
+	script := `#!/bin/sh
+case "$1" in
+    queue:pause|queue:continue) echo "$1 $2 $3"; exit 0 ;;
+    env) echo "host=$SERVER_HOST port=$SERVER_PORT secret=${#MODULES_COMPANION_SECRET} statuses=$MODULES_STATUSES cookie=$SESSION_COOKIE cloud=$PORT folder=$(basename "$PWD")"; exit 0 ;;
+esac
+echo "companion got: $*"
+exit 3
+`
+	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("MODULES_PATH", folder)
-	t.Setenv("MODULES_RUNNER", runner)
+	t.Setenv("MODULES_RUST_COMPANION", program)
+	t.Setenv("MODULES_STATUSES", "file:"+filepath.Join(t.TempDir(), "modules_statuses.json"))
+
+	return folder
 }
 
 func TestAModuleInAnotherLanguageIsHandedToItsCompanion(t *testing.T) {
@@ -220,9 +235,9 @@ func TestAModuleInAnotherLanguageIsHandedToItsCompanion(t *testing.T) {
 	c := client(t, config.Testing, false)
 
 	c.Command("module:migrate Payments --force").AssertExitCode(3).
-		AssertOutputContains("runner got: exec rust module:migrate Payments --force")
+		AssertOutputContains("companion got: module:migrate Payments --force")
 	c.Command("module:migrate-status Payments --json").AssertExitCode(3).
-		AssertOutputContains("runner got: exec rust module:migrate-status Payments --json")
+		AssertOutputContains("companion got: module:migrate-status Payments --json")
 }
 
 func TestANameOutsideTheModulesFolderIsNotHandedOver(t *testing.T) {
@@ -230,7 +245,7 @@ func TestANameOutsideTheModulesFolderIsNotHandedOver(t *testing.T) {
 	c := client(t, config.Testing, false)
 
 	for _, name := range []string{"../Payments", "Payments/..", "/Payments"} {
-		c.Command("module:migrate " + name).AssertFailed().AssertOutputMissing("runner got").
+		c.Command("module:migrate " + name).AssertFailed().AssertOutputMissing("companion got").
 			AssertErrorOutputContains("there's no module")
 	}
 }

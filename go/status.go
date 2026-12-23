@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync/atomic"
 
 	"go.laravel.com/db"
 )
@@ -21,17 +22,31 @@ import (
 // The check reads the status where the main app keeps it, which php artisan
 // module:serve passes in MODULES_STATUSES: its database activator's table or
 // its statuses file. With another activator, or outside a companion, the
-// module counts as enabled.
+// module counts as enabled. In a main app made with New, it reads the app's
+// own statuses.
 func Enabled(name string) func(ctx context.Context) (bool, error) {
 	return func(ctx context.Context) (bool, error) {
-		store := os.Getenv("MODULES_STATUSES")
+		store, unlisted := os.Getenv("MODULES_STATUSES"), false
+		if main, ok := mainApps.Load().(mainStatuses); ok && store == "" {
+			store, unlisted = main.store, main.own[strings.ToLower(name)]
+		}
+		var conn *db.DB
 		if strings.HasPrefix(store, "table:") {
-			return enabled(ctx, db.From(ctx), store, name)
+			conn = db.From(ctx)
 		}
 
-		return enabled(ctx, nil, store, name)
+		return enabled(ctx, conn, store, name, unlisted)
 	}
 }
+
+// mainStatuses is where a main app keeps statuses, and the modules compiled
+// into it, for Enabled in that app.
+type mainStatuses struct {
+	store string
+	own   map[string]bool
+}
+
+var mainApps atomic.Value
 
 // statusTable is a table name the main app could have: never anything else in SQL.
 var statusTable = regexp.MustCompile(`^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?$`)
@@ -41,7 +56,10 @@ type moduleStatus struct {
 	Enabled bool   `db:"enabled"`
 }
 
-func enabled(ctx context.Context, conn *db.DB, store, name string) (bool, error) {
+// enabled reads a module's status. A module the store doesn't list is
+// unlisted: disabled, as in PHP, where module:make records every module,
+// except those compiled into a Go app, which no command records.
+func enabled(ctx context.Context, conn *db.DB, store, name string, unlisted bool) (bool, error) {
 	kind, where, _ := strings.Cut(store, ":")
 	switch kind {
 	case "table":
@@ -58,11 +76,11 @@ func enabled(ctx context.Context, conn *db.DB, store, name string) (bool, error)
 			}
 		}
 
-		return false, nil
+		return unlisted, nil
 	case "file":
 		contents, err := os.ReadFile(where)
 		if errors.Is(err, fs.ErrNotExist) {
-			return false, nil
+			return unlisted, nil
 		}
 		if err != nil {
 			return false, err
@@ -81,7 +99,7 @@ func enabled(ctx context.Context, conn *db.DB, store, name string) (bool, error)
 			}
 		}
 
-		return false, nil
+		return unlisted, nil
 	default:
 		return true, nil
 	}

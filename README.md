@@ -211,9 +211,25 @@ Laravel's own `migrate` runs them like any other migration. `module:migrate-roll
 
 A Go app that adds modules with `modules.New` can refuse those two commands with `modules.New(...).ProhibitDestructiveCommands(true)`. In a companion, `php artisan` already checks `Module::prohibitDestructiveCommands()` before it hands the command over.
 
+### A Go app with modules in Rust
+
+A Laravel Go app can be the main app too. `modules.New` compiles in its modules in Go, and runs those in Rust in a companion, as a PHP app does:
+
+```go
+laravel.Run(laravel.Options{
+	Packages: []laravel.Package{modules.New(modules.Module{Name: "Blog", Package: blog.New()})},
+})
+```
+
+It finds the modules in `Modules/`, or in `MODULES_PATH`, and sends each Rust module's addresses to its companion. Run `./app module:serve` beside `./app serve`, under the same process manager. `module:exec`, `module:enable`, `module:disable`, `module:list` and the `module:migrate` commands work as in PHP. Disabling a module makes its addresses answer 404 at once, for one in Go too, and pauses its queue.
+
+The settings are environment variables: `MODULES_STATUSES` (`file:<path>`, by default `modules_statuses.json` in the app's folder, or `table:<name>`), `MODULES_RUST_PORT`, `MODULES_RUST_COMPANION` and `MODULES_RUST_TIMEOUT`. The companion gets the app's own environment, as Go and Rust read the same names. A setting made only in Go code doesn't reach it.
+
+The Rust companion folder, `Modules/.runtime/rust`, is made once with `php artisan module:companion`, or by hand. A Go app has no `module:make` yet, so when you add a Rust module, add its two lines to the companion yourself. A Rust app with Go modules, and PHP modules in either, are still to come.
+
 ### Tests
 
-[e2e/run.sh](e2e/run.sh) makes a new Laravel app, makes modules in all three languages, migrates and rolls back each one, and sends real web requests to the Rust and Go modules, including attempts to get past the secret.
+[e2e/run.sh](e2e/run.sh) makes a new Laravel app, makes modules in all three languages, migrates and rolls back each one, and sends real web requests to the Rust and Go modules, including attempts to get past the secret. It then builds a Laravel Go app that shares the modules, with Blog compiled in and Payments in its Rust companion.
 
 [e2e/login.sh](e2e/login.sh) runs laravel-harmony's own login tests and attacks on modules that this package generates. It needs a checkout of laravel-harmony.
 
