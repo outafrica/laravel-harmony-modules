@@ -2,9 +2,9 @@
 name = "module-$LOWER$"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "$RUST_VERSION$"
 publish = false
 
 [dependencies]
 laravel-harmony-modules = { path = "$PACKAGE$" }
-$LOGIN$laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
+$LOGIN$laravel-rust = { version = "$LARAVEL_RUST$", default-features = false, features = ["database"] }

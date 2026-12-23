@@ -6,6 +6,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Process;
 use Nwidart\Modules\Contracts\RepositoryInterface;
+use Nwidart\Modules\Support\Versions;
 use Nwidart\Modules\Tests\BaseTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -218,6 +219,48 @@ class ModuleMakeLanguageTest extends BaseTestCase
         $this->assertStringNotContainsString('go-framework', $mod);
         $this->assertStringNotContainsString('Down yet', $mod);
         $this->assertStringContainsString('modules/comments => ../../Comments', $mod);
+    }
+
+    public function test_new_modules_and_companions_get_the_projects_versions()
+    {
+        config(['modules.versions' => ['rust' => '1.100', 'laravel-rust' => '0.4', 'go' => '1.28', 'laravel-go' => 'v0.6.0']]);
+        $this->make('Payments', 'rust');
+        $this->make('Blog', 'go');
+
+        foreach (['Payments/Cargo.toml', '.runtime/rust/Cargo.toml'] as $manifest) {
+            $this->assertStringContainsString('rust-version = "1.100"', $this->read($manifest));
+            $this->assertStringContainsString('laravel-rust = { version = "0.4"', $this->read($manifest));
+        }
+        foreach (['Blog/go.mod', '.runtime/go/go.mod'] as $manifest) {
+            $this->assertStringContainsString("go 1.28\n", $this->read($manifest));
+            $this->assertStringContainsString('go.laravel.com v0.6.0', $this->read($manifest));
+        }
+    }
+
+    public function test_a_module_with_another_version_stops_its_companion_until_module_companion_writes_the_projects()
+    {
+        $this->make('Blog', 'go');
+        $this->make('Payments', 'rust');
+        file_put_contents(base_path('modules/Blog/go.mod'), str_replace('go.laravel.com v0.5.0', 'go.laravel.com v0.6.0', $this->read('Blog/go.mod')));
+        file_put_contents(base_path('modules/Payments/Cargo.toml'), str_replace('version = "0.3"', 'version = "0.4"', $this->read('Payments/Cargo.toml')));
+
+        foreach (['Blog' => 'go.laravel.com v0.6.0, but this project uses v0.5.0', 'Payments' => 'laravel-rust 0.4, but this project uses 0.3'] as $module => $message) {
+            $this->assertSame(1, $this->artisan('module:migrate-status', ['module' => [$module], '--no-interaction' => true]));
+            $this->assertStringContainsString("Module [{$module}] asks for {$message}", $this->printed());
+        }
+
+        // The project moves to the newer Laravel Go: module:companion moves the companion and every module.
+        config(['modules.versions.laravel-go' => 'v0.6.0']);
+        $this->assertSame(1, $this->artisan('module:migrate-status', ['module' => ['Blog'], '--no-interaction' => true]));
+        $this->assertStringContainsString('The companion asks for go.laravel.com v0.5.0', $this->printed());
+
+        $before = $this->read('Payments/Cargo.toml');
+        $this->assertSame(0, $this->artisan('module:companion'));
+        $this->assertStringContainsString('go.laravel.com v0.6.0', $this->read('.runtime/go/go.mod'));
+        $this->assertStringContainsString('go.laravel.com v0.6.0', $this->read('Blog/go.mod'));
+        $this->assertSame(str_replace('version = "0.4"', 'version = "0.3"', $before), $this->read('Payments/Cargo.toml'));
+        $this->assertSame([], Versions::check('go', base_path('modules/.runtime/go'), $this->app[RepositoryInterface::class]));
+        $this->assertSame([], Versions::check('rust', base_path('modules/.runtime/rust'), $this->app[RepositoryInterface::class]));
     }
 
     public function test_deleting_a_module_takes_it_out_of_the_companion()

@@ -37,6 +37,7 @@ class CompanionCommand extends Command
                 }
 
                 $generator->check();
+                $generator->versions($modules);
                 $generator->companion($modules);
                 $this->components->info("The {$language} companion runs ".implode(', ', array_keys($modules)).($login ? ', with the shared login.' : '.'));
             }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Adds `versions` to the config: the one version of Rust, Go, Laravel Rust and Laravel Go for every module in those languages. `module:make` writes them, a module that asks for another one stops its companion with a message that names it, and `module:companion` writes them into the companion and every module
 - Rolls back Go modules with the released Laravel Go 0.5.0, instead of our version of it. A Go module now gives its migrations from a `Migrations` method, as `modules.Migration`, which has the `Down` that Laravel's `db.Migration` lacks
 - Adds `ProhibitDestructiveCommands` to the Go package, in place of the config field that only our version of Laravel Go had
 - Stops `module:migrate` before anything migrates when a module's migration has the name of one of the app's or another module's, in any language: the second would be taken as already run. This also applies to apps with PHP modules only. The Rust and Go companions list their names with a new `module:migration-names` command

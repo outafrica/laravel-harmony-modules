@@ -368,6 +368,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Versions
+    |--------------------------------------------------------------------------
+    |
+    | The one version of Rust, Go and each Laravel that every module in a
+    | language uses. "module:make" writes them into new modules, a companion
+    | stops before it builds when a module asks for another one, and
+    | "php artisan module:companion" writes them into the companion and every
+    | module after you change them here.
+    |
+    */
+    'versions' => [
+        'rust' => '1.99',
+        'laravel-rust' => '0.3',
+        'go' => '1.27',
+        'laravel-go' => 'v0.5.0',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Companions
     |--------------------------------------------------------------------------
     |

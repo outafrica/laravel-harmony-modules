@@ -7,6 +7,7 @@ use Nwidart\Modules\Exceptions\CompanionNotConfigured;
 use Nwidart\Modules\Generators\CompanionGenerator;
 use Nwidart\Modules\Support\DatabaseUrl;
 use Nwidart\Modules\Support\SharedLogin;
+use Nwidart\Modules\Support\Versions;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
@@ -44,6 +45,10 @@ class Companion
 
         if ($path !== null && ! is_dir($path)) {
             throw CompanionNotConfigured::folder($path, $language);
+        }
+
+        if ($path !== null && ($lines = Versions::check($language, $path, app('modules'))) !== []) {
+            throw CompanionNotConfigured::versions($language, $lines);
         }
 
         $environment = ($config['environment'] ?? []) + [

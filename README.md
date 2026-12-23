@@ -55,6 +55,8 @@ You need [Rust](https://rustup.rs) 1.99 or [Go](https://go.dev/dl/) 1.27. The fi
 
 Every language records its migrations in one `migrations` table, where a second migration with a name that is already there would be taken as run. So before `module:migrate` runs, in any language, it asks each companion for its modules' migration names, and stops if one of the module's names is used by the app or another module. A Rust module whose migrations come from Laravel's own `migrations!` macro can't be listed, so the check stops with the same message as its other commands.
 
+Every module in a language uses the same versions of Rust or Go and of Laravel, set under `versions` in `config/modules.php`. A module that asks for another one stops its companion with a message that names it, instead of compiling two copies of Laravel Rust or moving every Go module to a newer Laravel Go. To upgrade, change `versions` and run `php artisan module:companion`, which writes them into the companion and every module.
+
 **What works so far:** web requests, making and deleting a module, `module:migrate` (with `--seed`), `module:migrate-rollback`, `module:migrate-reset`, `module:migrate-refresh`, `module:migrate-status`, `module:make-migration`, `module:seed`, `module:test` and `module:exec`. Their options for another database connection, `--database`, `--pretend` and `--subpath`, stop with a message, as do `--fields` and `--plain` on `module:make-migration`. The other `module:make-*` commands write PHP, so they stop with a message for a module in Rust or Go.
 
 ### Web requests
