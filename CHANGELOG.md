@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Gives Rust and Go modules the `vite.config.js` and `resources/assets` of a PHP module, so the app's Vite build takes their assets, and links a companion's `public` folder to the app's, so Laravel Rust's and Laravel Go's Vite helpers read the app's manifest. Run `module:companion` for a companion made before
 - Pauses the queue of a Rust or Go module in its companion when `module:disable` disables it, and continues it on `module:enable`. The queue is named after the module in lower case
 - Adds `--wait` and `--timeout` to `module:disable`: it waits for running requests, then for the module's reserved jobs on a `database` or `redis` queue
 - Adds `modules.Enabled` to the Go package and `enabled` to the Rust package, so a module's scheduled tasks run only while it is enabled. Companions get `MODULES_STATUSES`, which says where the main app keeps statuses

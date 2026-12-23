@@ -62,10 +62,21 @@ sed -i.bak "s|'timeout' => 60|'timeout' => 3|" config/modules.php
 echo "Route::post('/form', fn () => 'form accepted');" >> routes/web.php
 cp Modules/Payments/src/lib.rs "$work/lib.rs" && cp Modules/Blog/module.go "$work/module.go"
 cat "$e2e/upload.rs" >> Modules/Payments/src/lib.rs
-sed -i.bak 's|^        app.routing().web|        app.routing().api(\|route\| { route.post("/payments/upload", upload); });\n&|' Modules/Payments/src/lib.rs
+sed -i.bak 's|^        app.routing().web|        app.routing().api(\|route\| { route.post("/payments/upload", upload); route.get("/payments/assets", assets); });\n&|' Modules/Payments/src/lib.rs
 cp "$e2e/upload.go" Modules/Blog/
 sed -i.bak 's|^	app.Web(|	uploads(app)\n&|' Modules/Blog/module.go
+# As npm run build would leave it: the companions read this manifest through their public folder.
+mkdir -p public/build/assets
+echo 'console.log("payments");' > public/build/assets/payments-1a.js
+echo 'console.log("blog");' > public/build/assets/blog-2b.js
+cat > public/build/manifest.json <<'JSON'
+{
+  "Modules/Payments/resources/assets/js/app.js": {"file": "assets/payments-1a.js", "src": "Modules/Payments/resources/assets/js/app.js", "isEntry": true},
+  "Modules/Blog/resources/assets/js/app.js": {"file": "assets/blog-2b.js", "src": "Modules/Blog/resources/assets/js/app.js", "isEntry": true}
+}
+JSON
 python3 "$e2e/forward.py"
+rm -r public/build
 rm Modules/Blog/upload.go
 cp "$work/lib.rs" Modules/Payments/src/lib.rs && cp "$work/module.go" Modules/Blog/module.go
 

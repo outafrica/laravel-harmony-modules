@@ -263,6 +263,53 @@ class ModuleMakeLanguageTest extends BaseTestCase
         $this->assertSame([], Versions::check('rust', base_path('modules/.runtime/rust'), $this->app[RepositoryInterface::class]));
     }
 
+    public function test_rust_and_go_modules_join_the_apps_vite_build()
+    {
+        $this->make('Payments', 'rust');
+        $this->make('Blog', 'go');
+        $this->make('Reports', 'rust', ['--plain' => true]);
+
+        foreach (['Payments' => 'payments', 'Blog' => 'blog'] as $module => $lower) {
+            $this->assertStringContainsString('export const paths', $this->read("{$module}/vite.config.js"));
+            $this->assertStringContainsString("build-{$lower}", $this->read("{$module}/vite.config.js"));
+            $this->assertFileExists(base_path("modules/{$module}/resources/assets/js/app.js"));
+            $this->assertFileExists(base_path("modules/{$module}/resources/assets/sass/app.scss"));
+        }
+        $this->assertFileDoesNotExist(base_path('modules/Reports/vite.config.js'));
+    }
+
+    public function test_the_companions_public_folder_is_the_apps()
+    {
+        $this->make('Payments', 'rust');
+        $this->make('Blog', 'go');
+
+        foreach (['rust', 'go'] as $language) {
+            $link = base_path("modules/.runtime/{$language}/public");
+            $this->assertTrue(is_link($link), $language);
+            $this->assertStringStartsWith('../', readlink($link), 'The link is relative, so the app can move.');
+            $this->assertSame(realpath(public_path()), realpath($link));
+        }
+    }
+
+    public function test_a_public_folder_with_files_is_left_alone_and_module_companion_warns()
+    {
+        $this->make('Blog', 'go');
+        $link = base_path('modules/.runtime/go/public');
+        unlink($link);
+        mkdir($link);
+        file_put_contents("{$link}/keep.txt", 'mine');
+
+        $this->assertSame(0, $this->artisan('module:companion'));
+        $this->assertStringContainsString('The public folder of the go companion is not the app\'s', $this->printed());
+        $this->assertSame('mine', file_get_contents("{$link}/keep.txt"));
+
+        // An empty folder, as companions made before had, becomes the link.
+        unlink("{$link}/keep.txt");
+        $this->assertSame(0, $this->artisan('module:companion'));
+        $this->assertTrue(is_link($link));
+        $this->assertStringNotContainsString('is not the app\'s', $this->printed());
+    }
+
     public function test_deleting_a_module_takes_it_out_of_the_companion()
     {
         $this->make(['Payments', 'Refunds'], 'rust');
