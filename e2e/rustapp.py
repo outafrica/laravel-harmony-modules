@@ -37,6 +37,9 @@ def get(path):
         answer = urllib.request.build_opener().open(urllib.request.Request(ROOT + path), timeout=30)
     except urllib.error.HTTPError as error:
         answer = error
+    except OSError as error:
+        # The app isn't answering: the checks fail, and the log below says why.
+        return 0, str(error)
     return answer.status, answer.read().decode("utf-8", "replace")
 
 
@@ -64,7 +67,8 @@ try:
     check("module:disable pauses the module's queue in its companion", disabled.returncode == 0 and "blog" in disabled.stdout.lower(), disabled.stdout[-500:])
     status, _ = get("/blog")
     check("a disabled module answers 404 at once", status == 404, str(status))
-    app("module:disable", "Payments")
+    disabled = app("module:disable", "Payments")
+    check("module:disable pauses the queue of a module compiled in", disabled.returncode == 0, disabled.stdout[-500:])
     status, _ = get("/payments")
     check("a disabled module compiled in answers 404 at once", status == 404, str(status))
     for name in ("Blog", "Payments"):

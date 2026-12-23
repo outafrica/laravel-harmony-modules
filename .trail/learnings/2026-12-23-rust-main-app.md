@@ -20,4 +20,4 @@ Design: harmony docs/plans/2026-12-23-go-rust-apps-design.md (approach A). The m
 - `MAIN` (a static) gives `laravel_harmony_modules::enabled` the main app's store and compiled-in modules when `MODULES_STATUSES` is empty.
 - `cargo build` alone fails (database feature with no driver); build with `cargo test --no-run`, which adds sqlite.
 - Child output isn't captured by Laravel Rust's console test harness, so the tests' fake companion writes what it ran to a file.
-- `queue:pause` needs a cache that every process shares; the e2e gives the Rust app `CACHE_STORE=database`, which Go accepts too (Go rejects `file`), and runs the skeleton's cache-table migration first, as it wiped the database earlier.
+- `queue:pause` needs a cache that every process shares; the e2e gives the Rust app `CACHE_STORE=database`, which Go accepts too (Go rejects `file`), and creates the cache tables from `e2e/cache/` first: Laravel Go and Laravel Rust store `expiration` as a timestamp, Laravel PHP's migration as an integer, which PostgreSQL and MySQL refuse.
