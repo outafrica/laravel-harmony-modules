@@ -6,9 +6,11 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Route;
 use Nwidart\Modules\Activators\DatabaseActivator;
 use Nwidart\Modules\Activators\FileActivator;
@@ -216,5 +218,25 @@ class PhpCompanionTest extends BaseTestCase
         $this->assertSame(OnlyTheMainApp::class, $kernel->getGlobalMiddleware()[0]);
         $this->assertSame(['127.0.0.1', '::1'], (fn () => static::$alwaysTrustProxies ?? null)->call(new TrustProxies));
         TrustProxies::flushState();
+    }
+
+    #[Test]
+    public function more_middleware_from_the_app_keeps_strangers_out(): void
+    {
+        // The guide says the app can add middleware. Laravel's withMiddleware() starts the middleware afresh.
+        $app = PhpCompanion::configure(base_path())
+            ->withMiddleware(fn (Middleware $middleware) => $middleware->statefulApi())
+            ->create();
+
+        try {
+            $response = $app->make(Kernel::class)->handle(Request::create('/up'));
+        } finally {
+            Container::setInstance($this->app);
+            Facade::setFacadeApplication($this->app);
+            Facade::clearResolvedInstances();
+            TrustProxies::flushState();
+        }
+
+        $this->assertSame(421, $response->getStatusCode());
     }
 }
