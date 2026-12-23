@@ -102,7 +102,8 @@ done
 echo "programs that are already built work"
 
 # A cache that every process shares, so that module:disable can pause a module's queue. The database was wiped above.
-quietly php artisan migrate --force --path=database/migrations/0001_01_01_000001_create_cache_table.php
+# Laravel Go and Laravel Rust store its expiration as a timestamp, and Laravel PHP as an integer, so not PHP's own.
+quietly php artisan migrate --force --realpath --path="$e2e/cache"
 
 # A Laravel Go app that shares this app's modules: Blog is compiled in, and Payments runs in the Rust companion,
 # which is already built. It runs from its own folder, as Laravel Go reads the .env where it runs and rejects some of

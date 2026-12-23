@@ -67,7 +67,8 @@ try:
     check("module:disable pauses the module's queue in its companion", disabled.returncode == 0 and "payments" in disabled.stdout.lower(), disabled.stdout[-500:])
     status, _ = get("/payments")
     check("a disabled module answers 404 at once", status == 404, str(status))
-    app("module:disable", "Blog")
+    disabled = app("module:disable", "Blog")
+    check("module:disable pauses the queue of a module compiled in", disabled.returncode == 0, disabled.stdout[-500:])
     status, _ = get("/blog")
     check("a disabled module compiled in answers 404 at once", status == 404, str(status))
     for name in ("Payments", "Blog"):
