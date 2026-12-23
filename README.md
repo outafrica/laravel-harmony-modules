@@ -225,7 +225,7 @@ It finds the modules in `Modules/`, or in `MODULES_PATH`, and sends each Rust mo
 
 The settings are environment variables: `MODULES_STATUSES` (`file:<path>`, by default `modules_statuses.json` in the app's folder, or `table:<name>`), `MODULES_RUST_PORT`, `MODULES_RUST_COMPANION` and `MODULES_RUST_TIMEOUT`. The companion gets the app's own environment, as Go and Rust read the same names. A setting made only in Go code doesn't reach it.
 
-The Rust companion folder, `Modules/.runtime/rust`, is made once with `php artisan module:companion`, or by hand. A Go app has no `module:make` yet, so when you add a Rust module, add its two lines to the companion yourself. A Rust app with Go modules, and PHP modules in either, are still to come.
+The Rust companion folder, `Modules/.runtime/rust`, is made once with `php artisan module:companion`, or by hand. A Go app has no `module:make` yet, so when you add a Rust module, add its two lines to the companion yourself. PHP modules in a Go app are still to come.
 
 ### A Rust app with modules in Go
 
