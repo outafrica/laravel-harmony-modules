@@ -210,7 +210,10 @@ class DatabaseActivator implements ActivatorInterface
         return $this->app->make(DatabaseManager::class)->connection(is_string($connection) ? $connection : null);
     }
 
-    private function table(): string
+    /**
+     * The table of the statuses.
+     */
+    public function table(): string
     {
         $table = $this->config->get('modules.activators.database.table');
 

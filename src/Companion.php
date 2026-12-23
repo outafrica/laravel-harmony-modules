@@ -3,6 +3,9 @@
 namespace Nwidart\Modules;
 
 use Illuminate\Support\Str;
+use Nwidart\Modules\Activators\DatabaseActivator;
+use Nwidart\Modules\Activators\FileActivator;
+use Nwidart\Modules\Contracts\ActivatorInterface;
 use Nwidart\Modules\Exceptions\CompanionNotConfigured;
 use Nwidart\Modules\Generators\CompanionGenerator;
 use Nwidart\Modules\Support\DatabaseUrl;
@@ -76,11 +79,33 @@ class Companion
             $environment += ['SESSION_COOKIE' => Str::slug((string) config('app.name'), '_')."_{$language}_session"];
         }
 
+        if (($statuses = self::statuses()) !== null) {
+            $environment += ['MODULES_STATUSES' => $statuses];
+        }
+
         if (! array_key_exists('DATABASE_URL', $environment)) {
             $environment['DATABASE_URL'] = DatabaseUrl::from(config('database.connections.'.config('database.default')) ?? [], $language);
         }
 
         return new self(array_values((array) $config['command']), array_values((array) ($config['build'] ?? [])), $path, $environment);
+    }
+
+    /**
+     * Where the app keeps module statuses, for the modules.Enabled check of the Go and Rust packages:
+     * "table:<name>" for the database activator on the default connection, "file:<path>" for the file
+     * activator. Null for another activator, which a companion cannot read.
+     */
+    private static function statuses(): ?string
+    {
+        $activator = app(ActivatorInterface::class);
+
+        if ($activator instanceof DatabaseActivator) {
+            $connection = config('modules.activators.database.connection');
+
+            return $connection === null || $connection === config('database.default') ? 'table:'.$activator->table() : null;
+        }
+
+        return $activator instanceof FileActivator ? 'file:'.$activator->getStatusesFilePath() : null;
     }
 
     /**

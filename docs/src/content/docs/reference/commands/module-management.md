@@ -88,6 +88,7 @@ php artisan module:enable [<module>...] [-a|--all]
 - Each module prints its previous status.
 - The status is stored by the activator. The default `FileActivator` writes it to `modules_statuses.json` in the application root.
 - The module fires the `enabling` and `enabled` [events](/laravel-modules/reference/api/events/).
+- For a module in Rust or Go, the command also runs `queue:continue <module>` in its companion, so workers take its waiting jobs again.
 
 ```bash
 php artisan module:enable Blog Shop
@@ -98,7 +99,7 @@ php artisan module:enable Blog Shop
 Marks the given modules as disabled.
 
 ```bash
-php artisan module:disable [<module>...] [-a|--all]
+php artisan module:disable [<module>...] [-a|--all] [--wait] [--timeout=600]
 ```
 
 **Arguments**
@@ -112,12 +113,16 @@ php artisan module:disable [<module>...] [-a|--all]
 | Name | Shortcut | Default | Description |
 | --- | --- | --- | --- |
 | `--all` | `-a` | `false` | Disable every module. |
+| `--wait` | | `false` | Wait until the requests and queued jobs of the disabled Rust and Go modules have finished. |
+| `--timeout` | | `600` | The most seconds `--wait` waits. |
 
 **Notes**
 
 - Each module prints its previous status.
 - The module fires the `disabling` and `disabled` [events](/laravel-modules/reference/api/events/).
 - A module that has no entry in the statuses file counts as disabled.
+- For a module in Rust or Go, the command also runs `queue:pause <module>` in its companion, with the module's name in lower case, so workers finish the jobs they run and leave its other jobs waiting. When the companion can't, the module is still disabled, and the command warns and exits with `1`.
+- `--wait` first waits the companion's `timeout` (60 seconds by default), the longest a request already passed on can run. Then it waits until no job of the module's queue is reserved, checking every second, on the app's default queue connection, with the `database` or `redis` driver. With another driver it warns and doesn't wait for jobs. After `--timeout` seconds it names each module that still runs jobs and exits with `1`.
 
 ```bash
 php artisan module:disable Blog
