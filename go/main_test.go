@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -192,4 +193,21 @@ func TestServeNeedsModulesInAnotherLanguage(t *testing.T) {
 	t.Setenv("MODULES_PATH", t.TempDir())
 
 	mainClient(t).Command("module:serve").AssertFailed().AssertErrorOutputContains("there are no modules in another language")
+}
+
+func TestASQLitePathIsWrittenAsEachLanguageReadsIt(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/my app/database.sqlite")
+	env := config.NewEnv(map[string]string{})
+	for language, want := range map[string]string{
+		// Laravel Rust decodes the path, and Laravel Go takes it as it is.
+		"rust": "DATABASE_URL=sqlite:///tmp/my%20app/database.sqlite",
+		"go":   "DATABASE_URL=sqlite:///tmp/my app/database.sqlite",
+	} {
+		c := &companion{language: language, environment: map[string]string{}}
+		variables := c.variables(env)
+		if !slices.Contains(variables, want) {
+			got := slices.DeleteFunc(variables, func(v string) bool { return !strings.HasPrefix(v, "DATABASE_URL=") })
+			t.Errorf("%s: want %q, got %v", language, want, got)
+		}
+	}
 }

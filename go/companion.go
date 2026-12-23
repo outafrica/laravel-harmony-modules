@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -113,9 +114,14 @@ func (c *companion) variables(env *config.Env) []string {
 	for _, pair := range os.Environ() {
 		name, _, _ := strings.Cut(pair, "=")
 		// PORT is Laravel Cloud's, for the main app.
-		if !own[name] && name != "PORT" {
-			variables = append(variables, pair)
+		if own[name] || name == "PORT" {
+			continue
 		}
+		// Laravel Go takes the path of an SQLite database as it is, and Laravel Rust decodes it.
+		if path, ok := strings.CutPrefix(pair, "DATABASE_URL=sqlite://"); ok && c.language == "rust" {
+			pair = "DATABASE_URL=sqlite://" + strings.ReplaceAll(url.PathEscape(path), "%2F", "/")
+		}
+		variables = append(variables, pair)
 	}
 	for name, value := range c.environment {
 		variables = append(variables, name+"="+value)

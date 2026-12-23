@@ -19,3 +19,4 @@ Design: harmony docs/plans/2026-12-23-go-rust-apps-design.md (approach A). Rust 
 - `mainApps` is a package-level value (Enabled has no other way to know the main app's store). Tests that need it empty reset it, see `TestWithoutAStoreEveryModuleIsEnabled`.
 - Laravel Go prints `Info`/`Success`/`Error` on standard error, and `Line` on standard output.
 - The e2e Go app runs in `env -i` with only the settings it needs: `run.sh` exports `CACHE_STORE=file`, which Go rejects.
+- `DATABASE_URL` for SQLite differs: Laravel Go takes the path as written, Laravel Rust decodes it (see `src/Support/DatabaseUrl.php`). The Go app encodes it for its Rust companion. The e2e app's folder has a space, which also has to be quoted in `go.mod`'s `replace` lines.

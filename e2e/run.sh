@@ -116,9 +116,9 @@ require (
 	modules/blog v0.0.0
 )
 
-replace github.com/outafrica/laravel-harmony-modules/go => $PWD/vendor/outafrica/laravel-harmony-modules/go
+replace github.com/outafrica/laravel-harmony-modules/go => "$PWD/vendor/outafrica/laravel-harmony-modules/go"
 
-replace modules/blog => $PWD/Modules/Blog
+replace modules/blog => "$PWD/Modules/Blog"
 EOF
 (cd "$goapp" && go build -mod=mod -o app .)
 case $DB_CONNECTION in
