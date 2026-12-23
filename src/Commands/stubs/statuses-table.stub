@@ -1,0 +1,40 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('{{table}}', function (Blueprint $table) {
+            $table->string('name')->primary();
+            $table->boolean('enabled');
+            $table->timestamp('updated_at')->nullable();
+        });
+
+        // Keep the statuses the app had in its statuses file.
+        $file = config('modules.activators.database.statuses-file', base_path('modules_statuses.json'));
+        $statuses = is_file($file) ? json_decode((string) file_get_contents($file), true) : [];
+        $rows = [];
+
+        foreach (is_array($statuses) ? $statuses : [] as $name => $enabled) {
+            $rows[strtolower((string) $name)] ??= ['name' => (string) $name, 'enabled' => $enabled === true, 'updated_at' => now()];
+        }
+
+        DB::table('{{table}}')->insert(array_values($rows));
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('{{table}}');
+    }
+};

@@ -1,5 +1,6 @@
 <?php
 
+use Nwidart\Modules\Activators\DatabaseActivator;
 use Nwidart\Modules\Activators\FileActivator;
 use Nwidart\Modules\Providers\ConsoleServiceProvider;
 
@@ -326,10 +327,22 @@ return [
     | required parameter is 'class'.
     | The file activator stores the activation status in the JSON file set by
     | 'statuses-file' (default: modules_statuses.json in the application root).
+    |
+    | The database activator stores it in 'table', so enabling or disabling a
+    | module counts on every server of the app at its next request. Make the
+    | table with "php artisan module:statuses-table" and "php artisan migrate":
+    | the migration copies the statuses in 'statuses-file'. It writes a copy to
+    | that file after each change, for the Vite module loader.
     */
     'activators' => [
         'file' => [
             'class' => FileActivator::class,
+            'statuses-file' => base_path('modules_statuses.json'),
+        ],
+        'database' => [
+            'class' => DatabaseActivator::class,
+            'connection' => null,
+            'table' => 'module_statuses',
             'statuses-file' => base_path('modules_statuses.json'),
         ],
     ],

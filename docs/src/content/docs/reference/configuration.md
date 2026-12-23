@@ -199,6 +199,10 @@ Values the `composer` stub receives when `module:make` generates a module `compo
 | `activators` | `['file' => [...]]` | Activator definitions, keyed by name and selected via `activator`. Each entry defines a `class` implementing `Nwidart\Modules\Contracts\ActivatorInterface`. The container instantiates it with `new $class($app)`. |
 | `activators.file.class` | `Nwidart\Modules\Activators\FileActivator::class` | Default activator. |
 | `activators.file.statuses-file` | `base_path('modules_statuses.json')` | JSON file where `FileActivator` stores module statuses. Missing modules count as disabled. `module:update-phpunit-coverage` reads it too. |
+| `activators.database.class` | `Nwidart\Modules\Activators\DatabaseActivator::class` | Keeps statuses in a table, for apps on several servers. See [The database activator](/laravel-modules/concepts/status-and-activators/#the-database-activator-for-several-servers). A published `config/modules.php` does not have this entry: add it yourself. |
+| `activators.database.connection` | `null` | Database connection of the table. `null` is the default connection. |
+| `activators.database.table` | `'module_statuses'` | The table. `module:statuses-table` makes a migration for it. |
+| `activators.database.statuses-file` | `base_path('modules_statuses.json')` | Read until the table exists, copied into the table by its migration, and written after each change for the Vite module loader. |
 
 ## inertia
 
