@@ -80,6 +80,7 @@ export default defineConfig({
                                 'guides/modules/control-the-load-order',
                                 'guides/modules/scan-extra-locations',
                                 'guides/modules/use-a-go-app-as-the-main-app',
+                                'guides/modules/use-a-rust-app-as-the-main-app',
                             ],
                         },
                         {

@@ -137,6 +137,37 @@ esac
     DATABASE_URL="$database_url" ${GOCOVERDIR:+GOCOVERDIR="$GOCOVERDIR"} ${LLVM_PROFILE_FILE:+LLVM_PROFILE_FILE="$LLVM_PROFILE_FILE"} \
     python3 "$e2e/goapp.py")
 
+# A Laravel Rust app that shares this app's modules: Payments is compiled in, and Blog runs in the Go companion, which
+# is already built. It runs from a folder without a .env, as Laravel Rust reads the one where it runs, and gets only
+# the settings it needs.
+rustapp="$work/rust app" here=$PWD
+mkdir -p "$rustapp/src" && cp "$e2e/rustapp/main.rs" "$rustapp/src/"
+cat > "$rustapp/Cargo.toml" <<EOF
+[package]
+name = "rustapp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+laravel-harmony-modules = { path = "$PWD/vendor/outafrica/laravel-harmony-modules/rust" }
+$(grep '^laravel-rust ' Modules/.runtime/rust/Cargo.toml)
+module-payments = { path = "$PWD/Modules/Payments" }
+EOF
+(cd "$rustapp" && cargo build -q)
+case $DB_CONNECTION in
+    sqlite) database_url="sqlite://$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$DB_DATABASE")" ;;
+    mysql) database_url="mysql://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_DATABASE" ;;
+    pgsql) database_url="postgres://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_DATABASE?sslmode=disable" ;;
+esac
+(cd "$rustapp" && env -i PATH="$PATH" HOME="$HOME" RUST_APP="${CARGO_TARGET_DIR:-$rustapp/target}/debug/rustapp" \
+    APP_BASE_PATH="$here" APP_ENV=local APP_KEY="$(sed -n 's/^APP_KEY=//p' "$here/.env")" \
+    APP_URL=http://127.0.0.1:8797 SERVER_PORT=8797 MODULES_GO_PORT=8798 CACHE_STORE=database MODULES_GO_COMPANION="$MODULES_GO_COMPANION" \
+    DATABASE_URL="$database_url" ${GOCOVERDIR:+GOCOVERDIR="$GOCOVERDIR"} ${LLVM_PROFILE_FILE:+LLVM_PROFILE_FILE="$LLVM_PROFILE_FILE"} \
+    python3 "$e2e/rustapp.py")
+
 if [ -n "$coverage" ]; then
     go tool covdata textfmt -i="$coverage/go" -o "$coverage/go.out"
     tools=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin

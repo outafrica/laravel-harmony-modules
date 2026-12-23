@@ -16,7 +16,19 @@ laravel-harmony-modules-macros = { version = "0.1.2", path = "macros" }
 laravel-rust = { version = "0.3.0", default-features = false, features = ["database"] }
 serde_json = "1"
 subtle = "2"
+# For a main app: forwarding to companions, and running them.
+axum = { version = "0.8", default-features = false }
+dotenvy = "0.15"
+hex = "0.4"
+hmac = "0.13"
+http = "1"
+hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
+libc = "0.2"
+serde = "1"
+sha2 = "0.11"
+tokio = { version = "1", features = ["process", "signal", "time", "macros"] }
+tracing = "0.1"
 
 [dev-dependencies]
 laravel-rust = { version = "0.3.0", default-features = false, features = ["database-sqlite"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }

@@ -1,20 +1,28 @@
 //! Adds modules to a Laravel Rust app by name, with commands for one module: `module:migrate`,
 //! `module:migrate-rollback`, `module:migrate-reset`, `module:migrate-status` and `module:seed`.
+//!
+//! In a main app, made with `Modules::default()`, the modules in Go run in a companion beside it.
+//! It reads every `module.json` in `Modules/` (or `MODULES_PATH`), forwards each Go module's
+//! addresses to the companion, and adds `module:serve`, `module:exec`, `module:enable`,
+//! `module:disable` and `module:list`. The settings are environment variables named like PHP's
+//! config: `MODULES_STATUSES`, `MODULES_GO_PORT`, `MODULES_GO_COMPANION`, `MODULES_GO_TIMEOUT` and
+//! `MODULES_GO_COMPANION_PATH`.
 
 // The macro names this crate by its full path, also here.
 extern crate self as laravel_harmony_modules;
 
+mod commands;
 mod companion;
+mod forward;
+mod main_app;
 mod migrations;
 mod status;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
-use std::path::Path;
 use std::pin::Pin;
-use std::process::Command;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use laravel::config::{Config, Env};
 use laravel::console::{Console, clap};
@@ -45,6 +53,9 @@ pub use self::status::enabled;
 pub use laravel_harmony_modules_macros::migrations;
 
 /// The modules written in Rust, by the names of their folders.
+///
+/// `Modules::default()` is a main app, which runs the modules in Go in a companion;
+/// [`Modules::companion`] is a companion of another main app.
 #[derive(Default)]
 pub struct Modules {
     modules: Vec<(&'static str, &'static str, Box<dyn Module>)>,
@@ -52,6 +63,8 @@ pub struct Modules {
     companion: bool,
     /// What the main app sends with every request, read before the modules are registered.
     secret: OnceLock<String>,
+    /// This app as a main app, read before the modules are registered. A companion has none.
+    main: OnceLock<Arc<main_app::MainApp>>,
 }
 
 impl Modules {
@@ -110,6 +123,7 @@ impl<P: ServiceProvider> Module for P {
 struct Registered {
     modules: BTreeMap<&'static str, Own>,
     prohibited: bool,
+    main: Option<Arc<main_app::MainApp>>,
 }
 
 /// One module: its crate, and its migrations. A module that used Laravel's own macro has `None`.
@@ -137,6 +151,12 @@ impl ServiceProvider for Modules {
         for (_, _, module) in &self.modules {
             module.config(config, env);
         }
+        if !self.companion {
+            let own = self.modules.iter().map(|(name, _, _)| *name).collect();
+            let main = main_app::MainApp::new(config, env, own)
+                .unwrap_or_else(|error| panic!("laravel-harmony-modules can't read the modules: {error}"));
+            self.main.get_or_init(|| Arc::new(main));
+        }
     }
 
     fn register(&self, app: &mut Registrar) {
@@ -145,12 +165,29 @@ impl ServiceProvider for Modules {
             let migrations = Migrations::registered_by(app, |app| module.register(app));
             modules.insert(*name, Own { crate_name, migrations });
         }
+        let main = self.main.get().cloned();
         app.instance(Registered {
             modules,
             prohibited: self.prohibited,
+            main: main.clone(),
         });
+        app.instance(commands::Main(main.clone()));
         if self.companion {
             companion::protect(app.middleware(), self.secret.get().cloned());
+        }
+        if let Some(main) = main {
+            // Forward as soon as the host is checked, before the session starts. A host list the app
+            // sets later replaces only TrustHosts, and keeps this behind it.
+            app.middleware().replace(
+                laravel::http::MiddlewareGroup::new()
+                    .with(laravel::http::middleware::TrustHosts::new())
+                    .with(forward::Forward::new(&main)),
+            );
+            app.commands().add::<commands::Serve>();
+            app.commands().add::<commands::Exec>();
+            app.commands().add::<commands::Enable>();
+            app.commands().add::<commands::Disable>();
+            app.commands().add::<commands::List>();
         }
         app.commands().add::<Migrate>();
         app.commands().add::<Rollback>();
@@ -188,7 +225,11 @@ impl Migrate {
         manager: Inject<DatabaseManager>,
         console: &mut Console,
     ) -> laravel::Result<u8> {
-        let own = match self.target.find(&modules, "module:migrate", self.force.options())? {
+        let own = match self
+            .target
+            .find(&modules, "module:migrate", self.force.options())
+            .await?
+        {
             ControlFlow::Continue(own) => own,
             ControlFlow::Break(status) => return Ok(status),
         };
@@ -239,7 +280,7 @@ impl Rollback {
         }
         let mut options = self.force.options();
         options.extend(self.step.map(|step| format!("--step={step}")));
-        let own = match self.target.find(&modules, "module:migrate-rollback", options)? {
+        let own = match self.target.find(&modules, "module:migrate-rollback", options).await? {
             ControlFlow::Continue(own) => own,
             ControlFlow::Break(status) => return Ok(status),
         };
@@ -283,7 +324,8 @@ impl Reset {
         }
         let own = match self
             .target
-            .find(&modules, "module:migrate-reset", self.force.options())?
+            .find(&modules, "module:migrate-reset", self.force.options())
+            .await?
         {
             ControlFlow::Continue(own) => own,
             ControlFlow::Break(status) => return Ok(status),
@@ -323,7 +365,7 @@ impl Status {
         console: &mut Console,
     ) -> laravel::Result<u8> {
         let options = self.json.then(|| "--json".to_owned()).into_iter().collect();
-        let own = match self.target.find(&modules, "module:migrate-status", options)? {
+        let own = match self.target.find(&modules, "module:migrate-status", options).await? {
             ControlFlow::Continue(own) => own,
             ControlFlow::Break(status) => return Ok(status),
         };
@@ -396,7 +438,7 @@ impl Seed {
     async fn handle(self, modules: Inject<Registered>, console: &mut Console) -> laravel::Result<u8> {
         let mut options = self.force.options();
         options.extend(self.class.as_ref().map(|class| format!("--class={class}")));
-        let own = match self.target.find(&modules, "module:seed", options)? {
+        let own = match self.target.find(&modules, "module:seed", options).await? {
             ControlFlow::Continue(own) => own,
             ControlFlow::Break(status) => return Ok(status),
         };
@@ -472,8 +514,8 @@ impl Force {
 
 impl Target {
     /// The module, or the exit status of its companion when it is in another language and the
-    /// companion ran `command` with the options.
-    fn find<'m>(
+    /// companion ran `command` with the options. Only a main app knows the other modules.
+    async fn find<'m>(
         &self,
         modules: &'m Registered,
         command: &str,
@@ -482,26 +524,21 @@ impl Target {
         if let Some(own) = modules.modules.get(self.module.as_str()) {
             return Ok(ControlFlow::Continue(own));
         }
-        match language(&self.module) {
-            Some(language) if language != "rust" => {
-                Ok(ControlFlow::Break(self.hand_over(&language, command, options)?))
-            }
-            _ => Err(laravel::Error::msg(format!(
-                "there's no module `{}` here; the modules are `{}`",
-                self.module,
-                modules.modules.keys().copied().collect::<Vec<_>>().join("`, `"),
-            ))),
+        if let Some(main) = &modules.main
+            && let Some(module) = main.found.iter().find(|module| module.name == self.module)
+            && module.language != "rust"
+            && main.companions.contains_key(&module.language)
+        {
+            // The companion asks in production and respects the prohibition itself.
+            let mut arguments = vec![command.to_owned(), module.name.clone()];
+            arguments.extend(options);
+            return Ok(ControlFlow::Break(main.run(&module.language, &arguments).await?));
         }
-    }
-
-    /// Run the same command in the companion that has the module, which asks in production and
-    /// respects the prohibition itself.
-    fn hand_over(&self, language: &str, command: &str, options: Vec<String>) -> laravel::Result<u8> {
-        let status = Command::new(std::env::var("MODULES_RUNNER")?)
-            .args(["exec", language, command, &self.module])
-            .args(options)
-            .status()?;
-        Ok(status.code().and_then(|code| u8::try_from(code).ok()).unwrap_or(1))
+        Err(laravel::Error::msg(format!(
+            "there's no module `{}` here; the modules are `{}`",
+            self.module,
+            modules.modules.keys().copied().collect::<Vec<_>>().join("`, `"),
+        )))
     }
 }
 
@@ -519,16 +556,4 @@ fn rolled_back(undone: usize, console: &mut Console) {
         1 => console.success("1 migration rolled back."),
         count => console.success(format!("{count} migrations rolled back.")),
     }
-}
-
-/// The language of a module, from its `module.json`. Only the main app knows the folder, so only it
-/// hands a module over.
-fn language(name: &str) -> Option<String> {
-    if name.contains(['/', '\\']) || name.starts_with('.') {
-        return None;
-    }
-    let folder = std::env::var_os("MODULES_PATH")?;
-    let content = std::fs::read(Path::new(&folder).join(name).join("module.json")).ok()?;
-    let module: serde_json::Value = serde_json::from_slice(&content).ok()?;
-    Some(module["language"].as_str().unwrap_or("php").to_owned())
 }

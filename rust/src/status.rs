@@ -14,15 +14,33 @@ use laravel::db::{AssertSqlSafe, Connection};
 ///     });
 /// ```
 ///
-/// It reads the status where the main app keeps it, which `php artisan module:serve` passes in
+/// It reads the status where the main app keeps it, which the main app passes in
 /// `MODULES_STATUSES`: its database activator's table, on this connection, or its statuses file.
+/// In a Rust main app, which sets no `MODULES_STATUSES` for itself, it reads the main app's own
+/// store, where a module compiled into the app that the store doesn't list counts as enabled.
 /// With another activator, or outside a companion, the module counts as enabled.
 pub async fn enabled(connection: &Connection, name: &str) -> laravel::Result<bool> {
     let store = std::env::var("MODULES_STATUSES").unwrap_or_default();
-    status(connection, &store, name).await
+    if store.is_empty() {
+        let main = crate::main_app::MAIN
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some((store, own)) = main {
+            let unlisted = own.contains(&name.to_lowercase());
+            return status(Some(connection), &store, name, unlisted).await;
+        }
+    }
+    status(Some(connection), &store, name, false).await
 }
 
-pub(crate) async fn status(connection: &Connection, store: &str, name: &str) -> laravel::Result<bool> {
+/// The status in the store. A module the store doesn't list is `unlisted`.
+pub(crate) async fn status(
+    connection: Option<&Connection>,
+    store: &str,
+    name: &str,
+    unlisted: bool,
+) -> laravel::Result<bool> {
     let (kind, place) = store.split_once(':').unwrap_or((store, ""));
     match kind {
         "table" => {
@@ -31,22 +49,29 @@ pub(crate) async fn status(connection: &Connection, store: &str, name: &str) -> 
                     "MODULES_STATUSES names the table `{place}`, which is not a table name"
                 )));
             }
-            let rows = connection
+            let connection = connection.ok_or_else(|| laravel::Error::msg("the statuses table needs a database"))?;
+            let rows = match connection
                 .query(AssertSqlSafe(format!("SELECT name, enabled FROM {place}")))
                 .select()
-                .await?;
+                .await
+            {
+                Ok(rows) => rows,
+                // Before the first module:enable or module:disable, the table may not exist yet.
+                Err(_) if !connection.schema().has_table(place).await? => return Ok(unlisted),
+                Err(error) => return Err(error),
+            };
             for row in &rows {
                 let stored: String = row.try_get("name")?;
                 if stored.eq_ignore_ascii_case(name) {
                     return row.try_get::<bool>("enabled");
                 }
             }
-            Ok(false)
+            Ok(unlisted)
         }
         "file" => {
             let contents = match std::fs::read_to_string(place) {
                 Ok(contents) => contents,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(unlisted),
                 Err(error) => return Err(laravel::Error::msg(format!("the statuses file {place}: {error}"))),
             };
             let statuses: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&contents)
@@ -58,14 +83,17 @@ pub(crate) async fn status(connection: &Connection, store: &str, name: &str) -> 
                     .find(|(stored, _)| stored.eq_ignore_ascii_case(name))
                     .map(|(_, status)| status)
             });
-            Ok(status == Some(&serde_json::Value::Bool(true)))
+            Ok(match status {
+                Some(status) => status == &serde_json::Value::Bool(true),
+                None => unlisted,
+            })
         }
         _ => Ok(true),
     }
 }
 
 /// A table name the main app could have: never anything else in SQL.
-fn is_table_name(name: &str) -> bool {
+pub(crate) fn is_table_name(name: &str) -> bool {
     let parts: Vec<&str> = name.split('.').collect();
     parts.len() <= 2
         && parts
@@ -109,13 +137,15 @@ mod tests {
 
         for (name, want) in [("Blog", true), ("blog", true), ("Shop", false), ("Unknown", false)] {
             assert_eq!(
-                status(&connection, "table:module_statuses", name).await.unwrap(),
+                status(Some(&connection), "table:module_statuses", name, false)
+                    .await
+                    .unwrap(),
                 want,
                 "{name}"
             );
         }
         assert!(
-            status(&connection, "table:module_statuses; DROP TABLE x", "Blog")
+            status(Some(&connection), "table:module_statuses; DROP TABLE x", "Blog", false)
                 .await
                 .is_err()
         );
@@ -129,17 +159,36 @@ mod tests {
         let store = format!("file:{}", file.display());
 
         for (name, want) in [("Blog", true), ("BLOG", true), ("Shop", false), ("Unknown", false)] {
-            assert_eq!(status(&connection, &store, name).await.unwrap(), want, "{name}");
+            assert_eq!(
+                status(Some(&connection), &store, name, false).await.unwrap(),
+                want,
+                "{name}"
+            );
         }
         std::fs::remove_file(&file).unwrap();
         assert!(
-            !status(&connection, &store, "Blog").await.unwrap(),
+            !status(Some(&connection), &store, "Blog", false).await.unwrap(),
             "a missing file disables every module"
         );
     }
 
     #[tokio::test]
+    async fn an_unlisted_module_compiled_in_is_enabled() {
+        let connection = connection().await;
+        let file = std::env::temp_dir().join(format!("modules-unlisted-{}.json", std::process::id()));
+        std::fs::write(&file, r#"{"Shop": false}"#).unwrap();
+        let store = format!("file:{}", file.display());
+        assert!(status(Some(&connection), &store, "Blog", true).await.unwrap());
+        assert!(
+            !status(Some(&connection), &store, "Shop", true).await.unwrap(),
+            "a listed status wins"
+        );
+        std::fs::remove_file(&file).unwrap();
+        assert!(status(Some(&connection), &store, "Blog", true).await.unwrap());
+    }
+
+    #[tokio::test]
     async fn without_a_store_every_module_is_enabled() {
-        assert!(status(&connection().await, "", "Blog").await.unwrap());
+        assert!(status(Some(&connection().await), "", "Blog", false).await.unwrap());
     }
 }
