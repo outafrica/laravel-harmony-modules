@@ -227,9 +227,27 @@ The settings are environment variables: `MODULES_STATUSES` (`file:<path>`, by de
 
 The Rust companion folder, `Modules/.runtime/rust`, is made once with `php artisan module:companion`, or by hand. A Go app has no `module:make` yet, so when you add a Rust module, add its two lines to the companion yourself. A Rust app with Go modules, and PHP modules in either, are still to come.
 
+### A Rust app with modules in Go
+
+A Laravel Rust app can be the main app too. `Modules::default()` compiles in its modules in Rust, and runs those in Go in a companion, as a PHP app does:
+
+```rust
+laravel::Application::configure()
+    .with_providers(|providers| {
+        providers.add(Modules::default().with("Payments", module_payments::PaymentsServiceProvider));
+    })
+    .run()
+```
+
+It finds the modules in `Modules/`, or in `MODULES_PATH`, and sends each Go module's addresses to its companion. Run `./app module:serve` beside `./app serve`, under the same process manager. `module:exec`, `module:enable`, `module:disable`, `module:list` and the `module:migrate` commands work as in PHP. Disabling a module makes its addresses answer 404 at once, for one in Rust too, and pauses its queue.
+
+The settings are environment variables: `MODULES_STATUSES` (`file:<path>`, by default `modules_statuses.json` in `APP_BASE_PATH`, or `table:<name>`), `MODULES_GO_PORT`, `MODULES_GO_COMPANION` and `MODULES_GO_TIMEOUT`. The companion gets the app's own environment, as Rust and Go read the same names. A setting made only in Rust code doesn't reach it. See [the guide](docs/src/content/docs/guides/modules/use-a-rust-app-as-the-main-app.md).
+
+The Go companion folder, `Modules/.runtime/go`, is made once with `php artisan module:companion`, or by hand. A Rust app has no `module:make` yet, so when you add a Go module, add its lines to the companion yourself. PHP modules in a Rust app are still to come.
+
 ### Tests
 
-[e2e/run.sh](e2e/run.sh) makes a new Laravel app, makes modules in all three languages, migrates and rolls back each one, and sends real web requests to the Rust and Go modules, including attempts to get past the secret. It then builds a Laravel Go app that shares the modules, with Blog compiled in and Payments in its Rust companion.
+[e2e/run.sh](e2e/run.sh) makes a new Laravel app, makes modules in all three languages, migrates and rolls back each one, and sends real web requests to the Rust and Go modules, including attempts to get past the secret. It then builds a Laravel Go app that shares the modules, with Blog compiled in and Payments in its Rust companion, and a Laravel Rust app, with Payments compiled in and Blog in its Go companion.
 
 [e2e/login.sh](e2e/login.sh) runs laravel-harmony's own login tests and attacks on modules that this package generates. It needs a checkout of laravel-harmony.
 

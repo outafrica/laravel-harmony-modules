@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Checks a Laravel Rust app with modules: Payments is compiled in, and Blog, in Go, runs in the companion that
+module:serve starts. run.sh runs it with the app's settings in the environment, from a folder without a .env, and with
+APP_BASE_PATH set to the PHP app's folder, whose Modules folder and statuses file the Rust app shares.
+"""
+import os, socket, subprocess, sys, time, urllib.error, urllib.request
+
+APP = os.environ["RUST_APP"]
+MAIN, GO = int(os.environ["SERVER_PORT"]), int(os.environ["MODULES_GO_PORT"])
+ROOT = f"http://127.0.0.1:{MAIN}"
+failed = []
+
+
+def check(name, ok, detail=""):
+    print(("ok    " if ok else "FAIL  ") + name + (f"  [{detail}]" if not ok else ""), flush=True)
+    if not ok:
+        failed.append(name)
+
+
+def listens(port):
+    try:
+        socket.create_connection(("127.0.0.1", port), 1).close()
+        return True
+    except OSError:
+        return False
+
+
+def wait(condition, seconds=120):
+    until = time.time() + seconds
+    while not condition() and time.time() < until:
+        time.sleep(0.2)
+    return condition()
+
+
+def get(path):
+    try:
+        answer = urllib.request.build_opener().open(urllib.request.Request(ROOT + path), timeout=30)
+    except urllib.error.HTTPError as error:
+        answer = error
+    return answer.status, answer.read().decode("utf-8", "replace")
+
+
+def app(*arguments):
+    return subprocess.run([APP, *arguments], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+log = open("rust-app.log", "w")
+companions = subprocess.Popen([APP, "module:serve"], stdout=log, stderr=subprocess.STDOUT)
+server = subprocess.Popen([APP, "serve"], stdout=log, stderr=subprocess.STDOUT)
+try:
+    check("module:serve starts the Go companion", wait(lambda: listens(GO)))
+    check("the Rust app starts", wait(lambda: listens(MAIN)))
+
+    status, body = get("/payments")
+    check("Payments, compiled in, answers", status == 200 and "Payments" in body, f"{status} {body[:200]}")
+    status, body = get("/blog")
+    check("Blog, in Go, answers at the Rust app's address", status == 200, f"{status} {body[:200]}")
+
+    listed = app("module:list")
+    check("module:list shows both modules, enabled", listed.returncode == 0 and "Payments" in listed.stdout and "Blog" in listed.stdout
+          and "Disabled" not in listed.stdout, listed.stdout[-500:])
+
+    disabled = app("module:disable", "Blog")
+    check("module:disable pauses the module's queue in its companion", disabled.returncode == 0 and "blog" in disabled.stdout.lower(), disabled.stdout[-500:])
+    status, _ = get("/blog")
+    check("a disabled module answers 404 at once", status == 404, str(status))
+    app("module:disable", "Payments")
+    status, _ = get("/payments")
+    check("a disabled module compiled in answers 404 at once", status == 404, str(status))
+    for name in ("Blog", "Payments"):
+        enabled = app("module:enable", name)
+        check(f"module:enable {name}", enabled.returncode == 0, enabled.stdout[-500:])
+    status, _ = get("/blog")
+    check("an enabled module answers again", status == 200, str(status))
+
+    executed = app("module:exec", "go", "--", "module:migration-names")
+    check("module:exec runs a command in the companion", executed.returncode == 0 and '"Blog"' in executed.stdout, executed.stdout[-500:])
+    migrated = app("module:migrate-status", "Blog", "--json")
+    check("module:migrate-status hands a Go module to its companion", migrated.returncode == 0 and "_table" in migrated.stdout, migrated.stdout[-500:])
+    missing = app("module:migrate", "Nothing", "--force")
+    check("a module that doesn't exist is an error", missing.returncode != 0, missing.stdout[-300:])
+finally:
+    server.terminate()
+    companions.terminate()
+    for process in (server, companions):
+        try:
+            process.wait(40)
+        except subprocess.TimeoutExpired:
+            process.kill()
+
+stopped = companions.returncode == 0 and not listens(GO)
+check("module:serve stops its companion when asked to stop", stopped, f"exit {companions.returncode}")
+if failed:
+    print(open("rust-app.log").read()[-3000:])
+    sys.exit(f"{len(failed)} Rust app checks failed")
+print("the Rust app with modules works")
