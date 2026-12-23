@@ -9,6 +9,15 @@ class CompanionNotConfigured extends \RuntimeException
         return new self("There is no companion for modules in {$language}. Set the command that runs it in the config key [modules.companions.{$language}].");
     }
 
+    /**
+     * @param  array<int, string>  $lines  What asks for another version than the project's.
+     */
+    public static function versions(string $language, array $lines): self
+    {
+        return new self("Every module in {$language} must use this project's versions, which are in the config key [modules.versions]:\n".implode("\n", $lines)
+            ."\nChange them back, or change modules.versions and run [php artisan module:companion] to write it into the companion and every module.");
+    }
+
     public static function prefix(string $module, string $problem): self
     {
         return new self("The routes.prefix of module [{$module}] {$problem}. Change it in the module.json of the module.");

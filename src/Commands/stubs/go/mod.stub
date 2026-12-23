@@ -1,10 +1,10 @@
 module modules/$GO_PACKAGE$
 
-go 1.27
+go $GO_VERSION$
 
 require (
 	github.com/outafrica/laravel-harmony-modules/go v0.0.0
-	go.laravel.com v0.5.0
+	go.laravel.com $LARAVEL_GO$
 )
 
 replace github.com/outafrica/laravel-harmony-modules/go => $PACKAGE$

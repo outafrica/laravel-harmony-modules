@@ -12,6 +12,7 @@ use Nwidart\Modules\Support\GeneratorRun;
 use Nwidart\Modules\Support\Migrations\NameParser;
 use Nwidart\Modules\Support\SharedLogin;
 use Nwidart\Modules\Support\Stub;
+use Nwidart\Modules\Support\Versions;
 
 /**
  * Writes modules in Rust or Go, and the companion app that runs them.
@@ -65,6 +66,7 @@ class CompanionGenerator
             'package' => $this->relative($path, $this->package()),
             'go_package' => $this->goPackage($name),
             'login' => $this->login($path),
+            ...Versions::replacements(),
         ];
 
         $files = ['module.json' => 'language-json'] + match ($this->language) {
@@ -192,7 +194,7 @@ class CompanionGenerator
         }
 
         ksort($modules);
-        $replaces = ['package' => $this->relative($folder, $this->package())];
+        $replaces = ['package' => $this->relative($folder, $this->package()), ...Versions::replacements()];
 
         [$manifest, $main] = $this->language === 'rust' ? ['Cargo.toml', 'src/main.rs'] : ['go.mod', 'main.go'];
 
@@ -222,6 +224,28 @@ class CompanionGenerator
             'imports' => $this->lines($modules, fn (string $name) => "\n\t\"modules/{$this->goPackage($name)}\""),
             'modules' => $modules === [] ? '' : $this->lines($modules, fn (string $name) => "\n\t\tmodules.Module{Name: \"{$name}\", Package: {$this->goPackage($name)}.New()},")."\n\t",
         ]));
+    }
+
+    /**
+     * Write the project's versions (modules.versions) into the companion and the modules. Nothing
+     * else in their manifests changes.
+     *
+     * @param  array<string, string>  $modules  The folders, by module name.
+     */
+    public function versions(array $modules): void
+    {
+        $file = $this->language === 'rust' ? 'Cargo.toml' : 'go.mod';
+        $folders = array_values($modules);
+
+        if (($companion = $this->path()) !== null) {
+            $folders[] = $companion;
+        }
+
+        foreach ($folders as $folder) {
+            if ($this->files->exists("{$folder}/{$file}")) {
+                $this->write("{$folder}/{$file}", Versions::write($this->language, $this->files->get("{$folder}/{$file}")));
+            }
+        }
     }
 
     /**
