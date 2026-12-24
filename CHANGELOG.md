@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-24)
 
 - Keeps the PHP companion's check of the main app's secret when its `bootstrap/app.php` adds middleware of its own. Laravel's `withMiddleware()` starts the middleware afresh, so another call on the builder of `PhpCompanion::configure()` took the check away, and the companion answered anyone
 - A Laravel Go main app no longer sends `X-Frame-Options` and `X-Content-Type-Options` twice for a module in another language. Its `SecurityHeaders` middleware set them before the forwarding, and the companion's answer added its own. The companion's headers now replace the main app's

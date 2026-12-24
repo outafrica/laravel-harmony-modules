@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository.
 
 ## Project
 
-`outafrica/laravel-harmony-modules`, built from `nwidart/laravel-modules`: a Laravel package for splitting a large Laravel app into modules (each module is like a mini package with its own providers, routes, views, migrations). Namespace `Nwidart\Modules\` maps to `src/`. The `main` branch targets Laravel 13 / PHP ^8.3 (branch alias `0.1.x-dev`).
+`outafrica/laravel-harmony-modules`, built from `nwidart/laravel-modules`: a Laravel package for splitting a large Laravel app into modules (each module is like a mini package with its own providers, routes, views, migrations). Namespace `Nwidart\Modules\` maps to `src/`. The `main` branch targets Laravel 13 / PHP ^8.3 (branch alias `0.2.x-dev`).
 
 ## Commands
 
