@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- CI also installs the package with Pico, a package manager that reads `composer.json`, and runs the tests. The job reports a failure without failing the run
+
 ## 0.2.0 (2026-12-24)
 
 - Keeps the PHP companion's check of the main app's secret when its `bootstrap/app.php` adds middleware of its own. Laravel's `withMiddleware()` starts the middleware afresh, so another call on the builder of `PhpCompanion::configure()` took the check away, and the companion answered anyone
