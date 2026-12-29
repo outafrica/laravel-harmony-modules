@@ -13,7 +13,7 @@ use Nwidart\Modules\Module;
 final class Versions
 {
     /** The versions this release of the package is tested with. */
-    public const DEFAULTS = ['rust' => '1.99', 'laravel-rust' => '0.3', 'go' => '1.27', 'laravel-go' => 'v0.5.0'];
+    public const DEFAULTS = ['rust' => '1.99', 'laravel-rust' => '0.3', 'go' => '1.27', 'laravel-go' => 'v0.7.0'];
 
     /** The versions in the manifest of each language. */
     private const KEYS = ['rust' => ['rust', 'laravel-rust'], 'go' => ['go', 'laravel-go']];

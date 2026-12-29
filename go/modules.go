@@ -76,7 +76,7 @@ func (m *Modules) Register(app *laravel.Registrar) error {
 	if m.companion {
 		secret := app.Env().String("MODULES_COMPANION_SECRET", "")
 		app.Middleware(func(middleware *laravel.Middleware) {
-			middleware.Proxies = []string{"127.0.0.1"}
+			middleware.TrustedProxies = []string{"127.0.0.1"}
 			middleware.Global.Prepend(onlyTheMainApp(secret))
 		})
 	}
