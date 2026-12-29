@@ -395,7 +395,7 @@ return [
         'rust' => '1.99',
         'laravel-rust' => '0.3',
         'go' => '1.27',
-        'laravel-go' => 'v0.5.0',
+        'laravel-go' => 'v0.7.0',
     ],
 
     /*

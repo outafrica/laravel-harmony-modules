@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Works with Laravel Go 0.6 and newer, which renamed `Middleware.Proxies` to `TrustedProxies`. The Go package now requires Laravel Go v0.7.0, and `modules.versions.laravel-go` defaults to `v0.7.0`, so new Go modules and companions get it. Run `php artisan module:companion` after upgrading to move a companion and its modules
 - CI also installs the package with Pico, a package manager that reads `composer.json`, and runs the tests. The job reports a failure without failing the run
 
 ## 0.2.0 (2026-12-24)
