@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- CI tests the shared login against laravel-harmony's main again, which converts Laravel Go 0.6's login fingerprints since laravel-harmony's PR 27
+
 ## 0.3.0 (2026-12-29)
 
 - Works with Laravel Go 0.6 and newer, which renamed `Middleware.Proxies` to `TrustedProxies`. The Go package now requires Laravel Go v0.7.0, and `modules.versions.laravel-go` defaults to `v0.7.0`, so new Go modules and companions get it. Run `php artisan module:companion` after upgrading to move a companion and its modules
