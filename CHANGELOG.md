@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Each release also publishes the Rust code to crates.io, as `laravel-harmony-modules` and `laravel-harmony-modules-macros`, and the Go code to the Go proxy, from a `go/v<version>` tag, so that a Rust or Go app can install it without PHP
 - CI tests the shared login against laravel-harmony's main again, which is on Laravel Rust 0.7 since laravel-harmony's PR 29
 
 ## 0.4.0 (2027-01-01)

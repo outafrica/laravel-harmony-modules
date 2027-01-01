@@ -1,4 +1,5 @@
-# Run this from the Actions tab on the main branch. Nothing is tagged until every test passes.
+# Run this from the Actions tab on the main branch. Nothing is tagged or published until
+# every test passes.
 # It is safe to run again if a step fails.
 name: Release
 
@@ -31,10 +32,58 @@ jobs:
     needs: check
     uses: ./.github/workflows/tests.yml
 
-  # The Composer package holds the Rust and Go code too, so one tag publishes all three.
-  publish:
-    name: Publish
+  # Rust and Go roots install the crates from crates.io and the Go package from the Go proxy, so
+  # that they need no PHP. The macros crate goes first: the main crate depends on it.
+  rust:
+    name: Publish to crates.io
     needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # Proves to crates.io and Sigstore that this workflow is ours, so no token or key is stored
+      attestations: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish the crates that don't have this version yet
+        working-directory: rust
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          for crate in laravel-harmony-modules-macros laravel-harmony-modules; do
+            status=$(curl -sS -o versions -w '%{http_code}' "https://index.crates.io/la/ra/$crate")
+            case $status in
+              200) if jq -e --arg v "$VERSION" 'select(.vers == $v)' versions > /dev/null; then rm versions; continue; fi ;;
+              404) echo "::error::Publish the first version of $crate by hand. See RELEASING.md."; exit 1 ;;
+              *) echo "::error::crates.io answered $status"; exit 1 ;;
+            esac
+            rm versions
+            # Laravel Rust only builds with a database driver. The macros crate doesn't use it.
+            case $crate in *-macros) features= ;; *) features=laravel-rust/database-sqlite ;; esac
+            cargo publish --package "$crate" ${features:+--features "$features"}
+          done
+      # Signs the exact files that crates.io serves, so users can check what they downloaded.
+      - name: Download the published crates
+        run: |
+          for crate in laravel-harmony-modules-macros laravel-harmony-modules; do
+            curl -sSfL --retry 10 --retry-all-errors -o "$crate-$VERSION.crate" "https://static.crates.io/crates/$crate/$crate-$VERSION.crate"
+          done
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: '*.crate'
+
+  # Packagist reads the v tag, and the Go proxy reads the go/ tag.
+  publish:
+    name: Publish for PHP and Go
+    needs: rust
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release
@@ -54,8 +103,9 @@ jobs:
       # stored. Go checks the download against its checksum database.
       - name: Install gitsign
         run: go install github.com/sigstore/gitsign@v0.18.0
-      # The tag is signed, and checked before it is pushed.
-      - name: Create the tag, which Packagist reads
+      # Packagist reads the first tag. Go needs its folder's name in the second. Both are signed,
+      # and checked before they are pushed.
+      - name: Create the tags
         env:
           GITSIGN_TOKEN_PROVIDER: github-actions
           IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@refs/heads/main
@@ -65,12 +115,12 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git config gpg.format x509
           git config gpg.x509.program gitsign
-          for tag in "v$VERSION"; do
+          for tag in "v$VERSION" "go/v$VERSION"; do
             git tag -s -m "$tag" "$tag"
             gitsign verify-tag --certificate-identity "$IDENTITY" \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com "$tag"
           done
-          git push origin "v$VERSION"
+          git push --atomic origin "v$VERSION" "go/v$VERSION"
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,3 +140,7 @@ jobs:
         run: gh release upload "v$VERSION" "laravel-harmony-modules-$VERSION.tar.gz" --clobber
       - name: Wait for Packagist
         run: .github/check-packagist.sh
+      - name: Tell Go about the new version
+        run: |
+          module=$(awk '$1 == "module" {print $2}' go/go.mod)
+          cd "$RUNNER_TEMP" && GOPROXY=https://proxy.golang.org go list -m "$module@v$VERSION"
