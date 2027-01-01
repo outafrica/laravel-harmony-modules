@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2027-01-01)
 
 - CI opens a pull request each Monday for a new release of Laravel Rust, Laravel Go, Laravel or PHP that the package doesn't use yet. It changes every place that names the version and refreshes the lock files
 - Works with Laravel Rust 0.7, and the Rust package now requires it. `modules.versions.laravel-rust` defaults to `0.7`, so new Rust modules and companions get it. Run `php artisan module:companion` after upgrading to move a companion and its modules
