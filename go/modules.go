@@ -110,7 +110,7 @@ func (m *Modules) main(app *laravel.Registrar) (*mainApp, error) {
 	if err != nil {
 		return nil, err
 	}
-	main := &mainApp{env: env, folder: folder, store: statusStore(env, cfg), found: list, own: m.modules, companions: map[string]*companion{}}
+	main := &mainApp{env: env, base: cfg.App.BasePath, folder: folder, store: statusStore(env, cfg), found: list, own: m.modules, companions: map[string]*companion{}}
 	// modules.Enabled reads it in this app, as it reads MODULES_STATUSES in a companion.
 	own := map[string]bool{}
 	for _, module := range m.modules {
@@ -149,7 +149,7 @@ func (m *Modules) main(app *laravel.Registrar) (*mainApp, error) {
 		})
 		middleware.Global = slices.Insert(middleware.Global, index+1, web.Middleware(forward))
 	})
-	app.Commands(&serve{app: main}, &execute{app: main}, &toggle{app: main, enable: true}, &toggle{app: main}, &listing{app: main})
+	app.Commands(&serve{app: main}, &execute{app: main}, &toggle{app: main, enable: true}, &toggle{app: main}, &listing{app: main}, &makeModule{app: main})
 
 	return main, nil
 }
