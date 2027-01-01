@@ -1,0 +1,7 @@
+//! Runs the modules written in Rust. Change this file as you like: module:make only creates it.
+
+mod modules;
+
+fn main() -> std::process::ExitCode {
+    modules::configure(laravel::Application::configure()).run()
+}

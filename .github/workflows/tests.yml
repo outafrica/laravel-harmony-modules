@@ -53,6 +53,11 @@ jobs:
       - run: composer update --no-interaction --no-progress
       - run: composer analyse
       - run: composer lint:check
+      # The Rust and Go packages carry copies of the stubs they need: they must match src/Commands/stubs.
+      - name: The copies of the stubs match
+        run: |
+          scripts/sync-stubs.sh
+          git status --porcelain -- rust/stubs go/stubs | grep . && { echo "::error::Run scripts/sync-stubs.sh and commit the copies."; git diff -- rust/stubs go/stubs; exit 1; } || true
 
   go:
     name: Go

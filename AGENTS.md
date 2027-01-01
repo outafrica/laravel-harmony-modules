@@ -80,7 +80,7 @@ Gotcha: `FileRepository::scan()` and `ModuleManifest::getModulesData()` cache pe
 
 ### Stubs
 
-Stubs live in `src/Commands/stubs/` and users can publish them to `stubs/nwidart-stubs`. Placeholders use the `$UPPER_SNAKE$` syntax (`$CLASS$`, `$CLASS_NAMESPACE$`, `$LOWER_NAME$`, ...). `Stub::getContents()` uppercases each replacement key and wraps it in `$`. Changing a stub usually changes snapshot output.
+Stubs live in `src/Commands/stubs/` and users can publish them to `stubs/nwidart-stubs`. Placeholders use the `$UPPER_SNAKE$` syntax (`$CLASS$`, `$CLASS_NAMESPACE$`, `$LOWER_NAME$`, ...). `Stub::getContents()` uppercases each replacement key and wraps it in `$`. Changing a stub usually changes snapshot output. `rust/stubs/` and `go/stubs/` are copies of the stubs for modules in Rust and Go, as crates.io and Go's embed only take files inside their package: after changing one of those stubs, run `scripts/sync-stubs.sh` and commit the copies. CI fails when they differ.
 
 ### Config
 

@@ -1,0 +1,14 @@
+[package]
+name = "companion"
+version = "0.1.0"
+edition = "2024"
+rust-version = "$RUST_VERSION$"
+publish = false
+
+[workspace]
+
+[dependencies]
+laravel-harmony-modules = "$MODULES_RUST$"
+laravel-rust = { version = "$LARAVEL_RUST$", default-features = false, features = ["database-sqlite", "database-mysql", "database-postgres"] }
+# Your modules. module:make and module:delete keep the lines up to the end mark.
+# End of your modules.

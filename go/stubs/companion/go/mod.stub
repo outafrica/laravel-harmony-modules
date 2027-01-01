@@ -1,0 +1,8 @@
+module companion
+
+go $GO_VERSION$
+
+require (
+	github.com/outafrica/laravel-harmony-modules/go $MODULES_GO$
+	go.laravel.com $LARAVEL_GO$
+)
