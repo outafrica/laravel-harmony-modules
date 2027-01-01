@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- CI tests the shared login against laravel-harmony's main again, which is on Laravel Rust 0.7 since laravel-harmony's PR 29
+
 ## 0.4.0 (2027-01-01)
 
 - CI opens a pull request each Monday for a new release of Laravel Rust, Laravel Go, Laravel or PHP that the package doesn't use yet. It changes every place that names the version and refreshes the lock files

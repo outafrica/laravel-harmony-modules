@@ -245,8 +245,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: outafrica/laravel-harmony
-          # Until laravel-harmony moves to Laravel Rust 0.7 on main: then back to main.
-          ref: laravel-rust-0.7
+          ref: main
           path: laravel-harmony
           persist-credentials: false
       - *php
