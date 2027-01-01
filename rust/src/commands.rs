@@ -15,7 +15,7 @@ use crate::main_app::{Found, MainApp, set_status};
 pub(crate) struct Main(pub(crate) Option<Arc<MainApp>>);
 
 impl Main {
-    fn app(&self) -> laravel::Result<&MainApp> {
+    pub(crate) fn app(&self) -> laravel::Result<&MainApp> {
         self.0
             .as_deref()
             .ok_or_else(|| laravel::Error::msg("a companion has no modules of its own to run"))
@@ -23,7 +23,7 @@ impl Main {
 }
 
 /// The default connection, when the statuses are in a table.
-async fn connection(store: &str) -> laravel::Result<Option<Connection>> {
+pub(crate) async fn connection(store: &str) -> laravel::Result<Option<Connection>> {
     if !store.starts_with("table:") {
         return Ok(None);
     }

@@ -53,11 +53,13 @@ jobs:
       - run: composer update --no-interaction --no-progress
       - run: composer analyse
       - run: composer lint:check
-      # The Rust and Go packages carry copies of the stubs they need: they must match src/Commands/stubs.
+      # The Rust and Go packages carry copies of the stubs they need, and of what generator.json takes from PHP:
+      # they must match src/Commands/stubs and this package's PHP.
       - name: The copies of the stubs match
         run: |
+          php scripts/generator-data.php
           scripts/sync-stubs.sh
-          git status --porcelain -- rust/stubs go/stubs | grep . && { echo "::error::Run scripts/sync-stubs.sh and commit the copies."; git diff -- rust/stubs go/stubs; exit 1; } || true
+          git status --porcelain -- resources/generator.json rust/stubs go/stubs | grep . && { echo "::error::Run php scripts/generator-data.php and scripts/sync-stubs.sh, and commit what they change."; git diff -- resources/generator.json rust/stubs go/stubs; exit 1; } || true
 
   go:
     name: Go

@@ -2,6 +2,7 @@
 # Copies the stubs that module:make in a Rust or Go main app needs from src/Commands/stubs into rust/stubs and
 # go/stubs. crates.io only packages files under rust/, and Go only embeds files under go/, so each gets its own copy.
 # src/Commands/stubs stays the one to change: run this after changing one of these stubs, and commit the copies.
+# It also copies resources/generator.json, which scripts/generator-data.php writes, as generator.json.
 # CI runs it and fails when a copy differs.
 set -eu
 cd "$(dirname "$0")/.."
@@ -22,4 +23,5 @@ for package in rust go; do
         mkdir -p "$package/stubs/$(dirname "$stub")"
         cp "src/Commands/stubs/$stub" "$package/stubs/$stub"
     done
+    cp resources/generator.json "$package/stubs/generator.json"
 done

@@ -31,6 +31,8 @@ hmac = "0.13"
 http = "1"
 hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 libc = "0.2"
+# For module:make: the rules PHP's generator.json carries.
+regex = "1"
 serde = "1"
 sha2 = "0.11"
 tokio = { version = "1", features = ["process", "signal", "time", "macros"] }

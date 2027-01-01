@@ -1537,6 +1537,7 @@ dependencies = [
  "laravel-harmony-modules-macros",
  "laravel-rust",
  "libc",
+ "regex",
  "serde",
  "serde_json",
  "sha2",
