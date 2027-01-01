@@ -13,7 +13,7 @@ Go needs no account.
 
 ## Each release
 
-1. Set the version in `rust/Cargo.toml` (twice: the package and its `macros` dependency) and `rust/macros/Cargo.toml`. Run `cargo check` in `rust` to update `Cargo.lock`.
+1. Set the version in `rust/Cargo.toml` (twice: the package and its `macros` dependency) and `rust/macros/Cargo.toml`. Run `cargo check --features laravel-rust/database-sqlite` in `rust` to update `Cargo.lock` (Laravel Rust only builds with a database driver).
 2. Rename "Unreleased" in `CHANGELOG.md` to the version, such as `## 0.1.0`.
 3. Merge to `main`.
 4. In the Actions tab, run **Release** with that version, and approve it when asked.
