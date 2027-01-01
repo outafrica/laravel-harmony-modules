@@ -21,7 +21,7 @@ fn main() -> std::process::ExitCode {
 }
 ```
 
-`Modules::default()` reads every `module.json` in `Modules/`, or in `MODULES_PATH`. It sends the addresses of each Go module, `/<prefix>`, `/api/<prefix>` and those under `routes.also`, to the Go companion, with the secret that only this app knows. It does so right after Laravel checks the host, before the session starts.
+`Modules::default()` reads every `module.json` in `Modules/`, or in `MODULES_PATH`. It sends the addresses of each Go module, `/<prefix>`, `/api/<prefix>` and those under `routes.also`, to the Go companion, with the secret that only this app knows. An address may have several segments, such as `auth/login`. When a path starts with more than one module's address, the longest one wins, so one module can take `auth/login` while another has `auth`. It does so right after Laravel checks the host, before the session starts.
 
 ## Make the companion
 

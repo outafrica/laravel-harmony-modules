@@ -15,7 +15,7 @@ laravel.Run(laravel.Options{
 })
 ```
 
-`modules.New` reads every `module.json` in `Modules/`, or in `MODULES_PATH`. It sends the addresses of each Rust module, `/<prefix>`, `/api/<prefix>` and those under `routes.also`, to the Rust companion, with the secret that only this app knows.
+`modules.New` reads every `module.json` in `Modules/`, or in `MODULES_PATH`. It sends the addresses of each Rust module, `/<prefix>`, `/api/<prefix>` and those under `routes.also`, to the Rust companion, with the secret that only this app knows. An address may have several segments, such as `auth/login`. When a path starts with more than one module's address, the longest one wins, so one module can take `auth/login` while another has `auth`.
 
 ## Make the companion
 

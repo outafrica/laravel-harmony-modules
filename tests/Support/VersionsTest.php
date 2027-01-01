@@ -15,7 +15,7 @@ class VersionsTest extends BaseTestCase
 
         [dependencies]
         laravel-harmony-modules = { path = "../../vendor/outafrica/laravel-harmony-modules/rust" }
-        laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
+        laravel-rust = { version = "0.7", default-features = false, features = ["database"] }
         serde = "1"
         TOML;
 
@@ -38,7 +38,7 @@ class VersionsTest extends BaseTestCase
 
     public static function sameRange(): array
     {
-        return [['"0.3"'], ['"^0.3"'], ['"0.3.2"'], ['"^0.3.7"']];
+        return [['"0.7"'], ['"^0.7"'], ['"0.7.2"'], ['"^0.7.7"']];
     }
 
     #[DataProvider('sameRange')]
@@ -50,7 +50,7 @@ class VersionsTest extends BaseTestCase
     public static function otherVersions(): array
     {
         return [
-            'a newer Laravel Rust' => ['rust', str_replace('version = "0.3"', 'version = "0.4"', self::CARGO), 'asks for laravel-rust 0.4, but this project uses 0.3 (modules.versions.laravel-rust).'],
+            'a newer Laravel Rust' => ['rust', str_replace('version = "0.7"', 'version = "0.8"', self::CARGO), 'asks for laravel-rust 0.8, but this project uses 0.7 (modules.versions.laravel-rust).'],
             'a range Cargo would read differently' => ['rust', 'laravel-rust = ">=0.3"', 'asks for laravel-rust >=0.3'],
             'another Rust' => ['rust', str_replace('1.99', '1.100', self::CARGO), 'asks for rust-version 1.100, but this project uses 1.99 (modules.versions.rust).'],
             'a newer Laravel Go' => ['go', str_replace('v0.7.0', 'v0.8.0', self::GO_MOD), 'asks for go.laravel.com v0.8.0, but this project uses v0.7.0 (modules.versions.laravel-go).'],
@@ -76,18 +76,18 @@ class VersionsTest extends BaseTestCase
 
     public function test_the_config_is_the_projects_version()
     {
-        config(['modules.versions.laravel-go' => 'v0.8.0', 'modules.versions.laravel-rust' => '0.4']);
+        config(['modules.versions.laravel-go' => 'v0.8.0', 'modules.versions.laravel-rust' => '0.8']);
 
         $this->assertNotSame([], Versions::differences('go', self::GO_MOD));
         $this->assertSame([], Versions::differences('go', str_replace('v0.7.0', 'v0.8.0', self::GO_MOD)));
-        $this->assertSame([], Versions::differences('rust', 'laravel-rust = "0.4.1"'));
+        $this->assertSame([], Versions::differences('rust', 'laravel-rust = "0.8.1"'));
     }
 
     public function test_write_changes_the_version_lines_and_nothing_else()
     {
-        config(['modules.versions' => ['rust' => '1.100', 'laravel-rust' => '0.4', 'go' => '1.28', 'laravel-go' => 'v0.8.0']]);
+        config(['modules.versions' => ['rust' => '1.100', 'laravel-rust' => '0.8', 'go' => '1.28', 'laravel-go' => 'v0.8.0']]);
 
-        $this->assertSame(str_replace(['"1.99"', 'version = "0.3"'], ['"1.100"', 'version = "0.4"'], self::CARGO), Versions::write('rust', self::CARGO));
+        $this->assertSame(str_replace(['"1.99"', 'version = "0.7"'], ['"1.100"', 'version = "0.8"'], self::CARGO), Versions::write('rust', self::CARGO));
         $this->assertSame(str_replace(['go 1.27', 'v0.7.0'], ['go 1.28', 'v0.8.0'], self::GO_MOD), Versions::write('go', self::GO_MOD));
     }
 }

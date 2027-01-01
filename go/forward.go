@@ -156,17 +156,21 @@ func (f *Forward) Handle(r *web.Request, next web.Next) *web.Response {
 	}))(r)
 }
 
-// find returns the module that owns the address: its first segment, or
-// api/ and its second.
+// find returns the module that owns the address: the one with the longest
+// address that the path starts with, segment by segment, so that a module can
+// own auth/login while another owns auth.
 func (f *Forward) find(path string) (route, bool) {
-	prefix, rest, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
-	if prefix == "api" {
-		name, _, _ := strings.Cut(rest, "/")
-		prefix += "/" + name
+	path = strings.Trim(path, "/")
+	for {
+		if found, ok := f.routes[path]; ok {
+			return found, true
+		}
+		i := strings.LastIndex(path, "/")
+		if i < 0 {
+			return route{}, false
+		}
+		path = path[:i]
 	}
-	found, ok := f.routes[prefix]
-
-	return found, ok
 }
 
 // underPrefix moves the module's XSRF-TOKEN cookie below its address. PHP,

@@ -69,14 +69,10 @@ impl Forward {
         }
     }
 
-    /// The module that owns the address: its first segment, or `api/` and its second.
+    /// The module that owns the address: the one with the longest address that the path starts with,
+    /// segment by segment, so that a module can own `auth/login` while another owns `auth`.
     fn find(&self, path: &str) -> Option<&Route> {
-        let mut parts = path.trim_start_matches('/').split('/');
-        let prefix = match parts.next().unwrap_or_default() {
-            "api" => format!("api/{}", parts.next().unwrap_or_default()),
-            prefix => prefix.to_owned(),
-        };
-        self.routes.get(&prefix)
+        find_in(&self.routes, path)
     }
 
     /// 503, with the reason only in debug. The reason is always logged.
@@ -291,9 +287,46 @@ fn remove_connection_headers(headers: &mut HeaderMap) {
     }
 }
 
+fn find_in<'a>(routes: &'a HashMap<String, Route>, path: &str) -> Option<&'a Route> {
+    let mut path = path.trim_matches('/');
+    loop {
+        if let Some(route) = routes.get(path) {
+            return Some(route);
+        }
+        path = path.rsplit_once('/')?.0;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_longest_address_wins() {
+        let route = |module: &str| Route {
+            module: module.to_owned(),
+            prefix: module.to_owned(),
+            companion: None,
+        };
+        let routes = HashMap::from([
+            ("auth".to_owned(), route("Auth")),
+            ("auth/login".to_owned(), route("Login")),
+            ("api/auth".to_owned(), route("Auth")),
+            ("admin/blog".to_owned(), route("Blog")),
+        ]);
+        let found = |path: &str| find_in(&routes, path).map(|r| r.module.as_str());
+        assert_eq!(found("/auth/login"), Some("Login"));
+        assert_eq!(found("/auth/login/"), Some("Login"));
+        assert_eq!(found("/auth/login/two-factor"), Some("Login"));
+        assert_eq!(found("/auth/logout"), Some("Auth"));
+        assert_eq!(found("/auth"), Some("Auth"));
+        assert_eq!(found("/api/auth/user"), Some("Auth"));
+        assert_eq!(found("/admin/blog/posts"), Some("Blog"));
+        assert_eq!(found("/admin"), None);
+        assert_eq!(found("/authors"), None);
+        assert_eq!(found("/"), None);
+        assert_eq!(found(""), None);
+    }
 
     #[test]
     fn dots_are_found_also_when_encoded() {
