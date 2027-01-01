@@ -17,7 +17,7 @@ The PHP companion is the folder `Modules/.runtime/php`, or the folder in `MODULE
     "require": {
         "php": "^8.3",
         "laravel/framework": "^13.0",
-        "outafrica/laravel-harmony-modules": "^0.3"
+        "outafrica/laravel-harmony-modules": "^0.4"
     },
     "scripts": {
         "post-autoload-dump": [
