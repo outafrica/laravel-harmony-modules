@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- CI opens a pull request each Monday for a new release of Laravel Rust, Laravel Go, Laravel or PHP that the package doesn't use yet. It changes every place that names the version and refreshes the lock files
 - Works with Laravel Rust 0.7, and the Rust package now requires it. `modules.versions.laravel-rust` defaults to `0.7`, so new Rust modules and companions get it. Run `php artisan module:companion` after upgrading to move a companion and its modules
 - A Rust or Go main app forwards an address with several segments, such as `auth/login`, to the module that lists it in `routes.prefix` or `routes.also`. It used to look only at the first segment, or at `api/` and the second, so a Rust main app couldn't send its login page to a PHP module. When addresses overlap, the longest one that the path starts with wins
 - CI tests the shared login against laravel-harmony's main again, which converts Laravel Go 0.6's login fingerprints since laravel-harmony's PR 27

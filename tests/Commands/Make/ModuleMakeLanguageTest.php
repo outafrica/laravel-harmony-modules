@@ -16,6 +16,10 @@ class ModuleMakeLanguageTest extends BaseTestCase
     {
         parent::setUp();
 
+        // The versions these tests are written for, whatever the package defaults to: the framework updater changes
+        // the defaults, and these tests don't follow them.
+        config(['modules.versions' => ['rust' => '1.99', 'laravel-rust' => '0.7', 'go' => '1.27', 'laravel-go' => 'v0.7.0']]);
+
         foreach (['rust', 'go'] as $language) {
             config(["modules.companions.{$language}.path" => base_path("modules/.runtime/{$language}")]);
         }
