@@ -7,19 +7,35 @@ At the end, a Laravel Go app answers for all its modules: those in Go are compil
 
 ## Add the modules
 
-Add the Go package to the app's `go.mod`, and list the modules written in Go:
+Add the Go package to the app's `go.mod`, then add the modules to the app, once. `module:make` writes `modules.go`, whose `allModules()` lists the modules written in Go:
 
 ```go title="main.go"
 laravel.Run(laravel.Options{
-	Packages: []laravel.Package{modules.New(modules.Module{Name: "Blog", Package: blog.New()})},
+	Packages: []laravel.Package{modules.New(allModules()...)},
 })
 ```
 
+`allModules()` returns a `modules.Module{Name: "Blog", Package: blog.New()}` for each module. You can list them in `main.go` yourself instead, but then `module:make` doesn't add new ones for you.
+
 `modules.New` reads every `module.json` in `Modules/`, or in `MODULES_PATH`. It sends the addresses of each Rust module, `/<prefix>`, `/api/<prefix>` and those under `routes.also`, to the Rust companion, with the secret that only this app knows. An address may have several segments, such as `auth/login`. When a path starts with more than one module's address, the longest one wins, so one module can take `auth/login` while another has `auth`.
 
-## Make the companion
+## Make a module
 
-The Rust companion is the folder `Modules/.runtime/rust`. Make it once with `php artisan module:companion`, or copy it from an app that has it. A Go app has no `module:make` yet: when you add a Rust module, add its two lines to the companion's `Cargo.toml` and `src/modules.rs` yourself.
+`module:make` works in the Go app, without PHP:
+
+```bash
+go run . module:make Blog
+go run . module:make Payments --lang=rust
+go run . module:make Shop --lang=php
+```
+
+- A module in Go, the default, goes in `Modules/Blog`, in the app's `go.mod`, as a `require` and a `replace` line for `modules/blog`, and in `modules.go`. Rebuild the app to load it.
+- A module in Rust, with `--lang=rust`, goes in the Rust companion, the folder `Modules/.runtime/rust`, which the command makes when it isn't there. `module:serve` builds the companion with it.
+- A module in PHP, with `--lang=php`, is made by PHP's own `php artisan module:make`, in the [PHP companion](/laravel-modules/guides/modules/run-php-modules-in-a-go-or-rust-app/). It needs PHP.
+
+It takes several names, and `--plain`, `--force` and `--disabled`, as in PHP, and writes the same files as PHP's `module:make`. Their comments say `go run .` where PHP's say `php artisan`. A new module asks for the versions of Laravel Go and Go that the app's `go.mod` uses, and for this release of the package. A module in Rust asks for the Rust and Laravel Rust versions this release of the package is tested with. If a module or the companion already asks for another version, the command stops and names it, as PHP's does.
+
+The module starts enabled, in `MODULES_STATUSES`, unless you pass `--disabled`.
 
 ## Run it
 

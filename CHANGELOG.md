@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The docs show `module:make` in a Rust or Go main app, in both main-app guides, "Create a module" and the `module:make` reference, which now lists `--lang` too
 - A Go main app has `module:make` too, without PHP: `go run . module:make Blog` makes a module in Go and lists it in the app's `go.mod` and a generated `modules.go`, whose `allModules()` the app passes to `modules.New`; `--lang=rust` makes a module in Rust and adds it to the Rust companion, which it makes when it isn't there; `--lang=php` runs `php artisan module:make` in the PHP companion. It takes the same options as in a Rust main app
 - A Rust main app has `module:make`, without PHP: `cargo run -- module:make Blog` makes a module in Rust and lists it in the app's `Cargo.toml`, between two marks, and in `src/modules.rs`; `--lang=go` makes a module in Go and adds it to the Go companion, which it makes when it isn't there; `--lang=php` runs `php artisan module:make` in the PHP companion. It takes `--plain`, `--force` and `--disabled`, and writes the same files as PHP's `module:make`. `resources/generator.json`, which `scripts/generator-data.php` writes, gives it the rules of Laravel's `Str::singular()` and the default versions
 - The Rust and Go packages carry copies of the stubs for modules in Rust and Go, in `rust/stubs` and `go/stubs`, which `scripts/sync-stubs.sh` makes from `src/Commands/stubs`. CI fails when a copy differs

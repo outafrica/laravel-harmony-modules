@@ -130,7 +130,7 @@ An error that stops the run before any file leaves `files` empty:
 Creates one or more modules: the folder structure, `module.json`, `composer.json` and the starting classes.
 
 ```bash
-php artisan module:make <name>... [-p|--plain] [--api] [--web] [--inertia] [-d|--disabled] [--force] [--dry-run] [--json] [--author-name=AUTHOR-NAME] [--author-email=AUTHOR-EMAIL] [--author-vendor=AUTHOR-VENDOR]
+php artisan module:make <name>... [--lang=LANG] [-p|--plain] [--api] [--web] [--inertia] [-d|--disabled] [--force] [--dry-run] [--json] [--author-name=AUTHOR-NAME] [--author-email=AUTHOR-EMAIL] [--author-vendor=AUTHOR-VENDOR]
 ```
 
 **Arguments**
@@ -143,6 +143,7 @@ php artisan module:make <name>... [-p|--plain] [--api] [--web] [--inertia] [-d|-
 
 | Name | Shortcut | Default | Description |
 | --- | --- | --- | --- |
+| `--lang` |  | `php` | The module's language: `php`, `rust` or `go`. A module in Rust or Go runs in a companion; see [In a Rust or Go app](#in-a-rust-or-go-app). |
 | `--plain` | `-p` | `false` | Generate a plain module: folders and `module.json` only. |
 | `--api` |  | `false` | Generate an API module (`module:make-controller --api` using `controller-api.stub`). All other `stubs.files` (views, routes, assets) are still written. |
 | `--web` |  | `false` | Generate a web module (default). Wins over `--plain` and `--api`. |
@@ -191,6 +192,30 @@ php artisan module:make <name>... [-p|--plain] [--api] [--web] [--inertia] [-d|-
 php artisan module:make Blog Shop --api
 # Modules/Blog/ and Modules/Shop/
 ```
+
+### In a Rust or Go app
+
+With `--lang=rust` or `--lang=go`, `module:make` writes the module from the stubs under `rust/` and `go/`, and adds it to the companion of its language. `--api`, `--web`, `--inertia` and the author options stop the command. A name that is `api`, in any case, is refused, as the app passes on every request below a module's name.
+
+A Laravel Rust or Laravel Go main app has its own `module:make`, which needs no PHP:
+
+```bash
+cargo run -- module:make <name>... [--lang=LANG] [--plain] [--force] [--disabled]
+go run . module:make <name>... [--lang=LANG] [--plain] [--force] [--disabled]
+```
+
+| Name | Default | Description |
+| --- | --- | --- |
+| `--lang` | the app's language | `rust`, `go` or `php`. A module in the app's language is compiled into it; one in the other language goes in a companion, which the command makes when it isn't there; `php` runs `php artisan module:make <name>... --lang=php` in the PHP companion and passes on its exit status. |
+| `--plain` | `false` | No migration, seeders or assets. |
+| `--force` | `false` | Delete the module's folder first, and make it again. |
+| `--disabled` | `false` | Create the module disabled, in `MODULES_STATUSES`. |
+
+- It writes the same files as PHP's `module:make --lang=rust` or `--lang=go`, from copies of the same stubs. Their comments name `cargo run --` or `go run .` where PHP's name `php artisan`, and the migration's name has the time it was made.
+- A Rust app lists a Rust module in its `Cargo.toml`, between the marks `# Your modules. module:make and module:delete keep the lines up to the end mark.` and `# End of your modules.`, and in `src/modules.rs`. Without the marks, it stops before writing anything. A Go app lists a Go module in its `go.mod` and `modules.go`.
+- Versions: a module in the app's language asks for the versions in the app's `Cargo.toml` or `go.mod`; one in the other language asks for those this release is tested with, the defaults of [`versions`](/laravel-modules/reference/configuration/). A module or companion that asks for another version stops the command, with a line that names it.
+- Each name is checked, then written, in turn. A name that fails prints an error, the command goes on with the next, and the exit status is `1`.
+- There is no `--dry-run` or `--json`, and no published stubs are read.
 
 ## module:make-action
 
