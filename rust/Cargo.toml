@@ -8,7 +8,14 @@ edition = "2024"
 rust-version = "1.99"
 description = "Modules for Laravel Rust apps, beside modules in PHP and Go"
 license = "MIT"
-publish = false
+repository = "https://github.com/outafrica/laravel-harmony-modules"
+readme = "../README.md"
+keywords = ["laravel", "modules", "modular"]
+categories = ["web-programming"]
+
+# Laravel Rust only builds with a database driver.
+[package.metadata.docs.rs]
+features = ["laravel-rust/database-sqlite"]
 
 [dependencies]
 laravel-harmony-modules-macros = { version = "0.4.0", path = "macros" }

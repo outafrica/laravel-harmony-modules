@@ -5,7 +5,9 @@ edition = "2024"
 rust-version = "1.99"
 description = "The migrations! macro of laravel-harmony-modules"
 license = "MIT"
-publish = false
+repository = "https://github.com/outafrica/laravel-harmony-modules"
+keywords = ["laravel", "modules", "migrations"]
+categories = ["web-programming"]
 
 [lib]
 proc-macro = true
