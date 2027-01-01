@@ -1,0 +1,54 @@
+name: Framework updates
+
+# Opens a pull request for each new release of Laravel Rust, Laravel Go, Laravel or PHP that this package doesn't
+# use yet. See .github/framework-updates.py.
+#
+# FRAMEWORK_UPDATES_TOKEN is a fine-grained token, or a GitHub App's, for this repository with Contents, Pull
+# requests and Workflows set to read and write. Its pull requests run the tests like anyone's. Without it, the job
+# uses GitHub's own token: it starts the tests itself and leaves PHP out, since that token can't change workflows.
+on:
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Only this one: laravel-rust, laravel-go, laravel or php'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: Open pull requests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GOTOOLCHAIN: auto
+      COMPOSER_NO_INTERACTION: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The updater pushes its branches with it.
+          token: ${{ secrets.FRAMEWORK_UPDATES_TOKEN || github.token }}
+          persist-credentials: true
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Open or update the pull requests
+        env:
+          GH_TOKEN: ${{ secrets.FRAMEWORK_UPDATES_TOKEN || github.token }}
+          START_TESTS: ${{ secrets.FRAMEWORK_UPDATES_TOKEN == '' && '1' || '' }}
+          ONLY: ${{ inputs.only }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python3 -I .github/framework-updates.py

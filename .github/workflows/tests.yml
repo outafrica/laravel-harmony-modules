@@ -106,16 +106,6 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo install cargo-audit --version 0.23.0 --locked && cargo audit
-      # The Laravel Rust with down (laravel/rust-framework doesn't have it yet). Last, since it changes Cargo.lock.
-      - name: Test with the Laravel Rust that has down
-        run: |
-          cat > "$RUNNER_TEMP/down.toml" <<'TOML'
-          [patch.crates-io]
-          laravel-rust = { git = "https://github.com/outafrica/rust-framework", branch = "0.3-down" }
-          laravel-rust-database = { git = "https://github.com/outafrica/rust-framework", branch = "0.3-down" }
-          TOML
-          cargo clippy --workspace --all-targets --config "$RUNNER_TEMP/down.toml" -- -D warnings
-          cargo test --workspace --config "$RUNNER_TEMP/down.toml"
 
   # New Laravel apps, with modules that module:make creates. They get the newest framework releases.
   modules:
@@ -255,7 +245,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: outafrica/laravel-harmony
-          ref: main
+          # Until laravel-harmony moves to Laravel Rust 0.7 on main: then back to main.
+          ref: laravel-rust-0.7
           path: laravel-harmony
           persist-credentials: false
       - *php
