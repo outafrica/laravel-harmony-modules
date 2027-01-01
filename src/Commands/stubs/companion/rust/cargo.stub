@@ -8,7 +8,7 @@ publish = false
 [workspace]
 
 [dependencies]
-laravel-harmony-modules = { path = "$PACKAGE$" }
+laravel-harmony-modules = "$MODULES_RUST$"
 laravel-rust = { version = "$LARAVEL_RUST$", default-features = false, features = ["database-sqlite", "database-mysql", "database-postgres"] }
 # Your modules. module:make and module:delete keep the lines up to the end mark.
 # End of your modules.

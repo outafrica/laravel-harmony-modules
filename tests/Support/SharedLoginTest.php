@@ -195,13 +195,13 @@ class SharedLoginTest extends BaseTestCase
         $this->install();
         $this->make();
 
+        // The installed version, from crates.io and the Go proxy.
         foreach (['.runtime/rust/Cargo.toml', 'Payments/Cargo.toml'] as $file) {
-            preg_match('/^laravel-harmony = \{ path = "([^"]+)"/m', $this->read($file), $match);
-            $this->assertSame(realpath("{$this->harmony}/rust"), realpath(dirname(base_path("modules/{$file}")).'/'.$match[1]));
+            $this->assertStringContainsString("laravel-harmony = { version = \"0.1\", features = [\"redis\"] }\n", $this->read($file), $file);
         }
         foreach (['.runtime/go/go.mod', 'Blog/go.mod'] as $file) {
-            preg_match('/^replace github.com\/outafrica\/laravel-harmony\/go => (\S+)$/m', $this->read($file), $match);
-            $this->assertSame(realpath("{$this->harmony}/go"), realpath(dirname(base_path("modules/{$file}")).'/'.$match[1]));
+            $this->assertStringContainsString("require github.com/outafrica/laravel-harmony/go v0.1.0\n", $this->read($file), $file);
+            $this->assertStringNotContainsString('replace github.com/outafrica/laravel-harmony/go', $this->read($file), $file);
         }
         $this->assertStringContainsString('HarmonyServiceProvider::from_env()', $this->read('.runtime/rust/src/modules.rs'));
         $this->assertStringContainsString('harmony.New()', $this->read('.runtime/go/modules.go'));

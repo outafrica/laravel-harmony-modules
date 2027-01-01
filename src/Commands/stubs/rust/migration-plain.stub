@@ -4,7 +4,7 @@ pub async fn migrate(_tx: &mut Transaction<'_>) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Undoes `migrate`, for `php artisan module:migrate-rollback $NAME$`.
+/// Undoes `migrate`, for `$RUN$ module:migrate-rollback $NAME$`.
 pub async fn down(_tx: &mut Transaction<'_>) -> laravel::Result<()> {
     Ok(())
 }

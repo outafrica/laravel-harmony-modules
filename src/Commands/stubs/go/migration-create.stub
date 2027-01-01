@@ -13,7 +13,7 @@ func $FUNCTION$(ctx context.Context) error {
 	})
 }
 
-// $FUNCTION$Down undoes $FUNCTION$, for php artisan module:migrate-rollback $NAME$.
+// $FUNCTION$Down undoes $FUNCTION$, for $RUN$ module:migrate-rollback $NAME$.
 func $FUNCTION$Down(ctx context.Context) error {
 	return schema.Drop(ctx, "$TABLE$")
 }

@@ -26,10 +26,10 @@ func (Module) Register(app *laravel.Registrar) error {
 }
 
 // Migrations are the module's migrations. Laravel's migrate runs them, and
-// php artisan module:migrate-rollback $NAME$ undoes them.
+// $RUN$ module:migrate-rollback $NAME$ undoes them.
 func (Module) Migrations() []modules.Migration { return migrations.All }
 
-// Seeders are the module's seeders, for php artisan module:seed $NAME$.
+// Seeders are the module's seeders, for $RUN$ module:seed $NAME$.
 func (Module) Seeders() []laravel.Seeder { return seeders.All }
 
 func index(r *web.Request) *web.Response {

@@ -18,7 +18,8 @@ class ModuleMakeLanguageTest extends BaseTestCase
 
         // The versions these tests are written for, whatever the package defaults to: the framework updater changes
         // the defaults, and these tests don't follow them.
-        config(['modules.versions' => ['rust' => '1.99', 'laravel-rust' => '0.7', 'go' => '1.27', 'laravel-go' => 'v0.7.0']]);
+        config(['modules.versions' => ['rust' => '1.99', 'laravel-rust' => '0.7', 'go' => '1.27', 'laravel-go' => 'v0.7.0',
+            'laravel-harmony-modules' => '0.9', 'laravel-harmony-modules-go' => 'v0.9.0']]);
 
         foreach (['rust', 'go'] as $language) {
             config(["modules.companions.{$language}.path" => base_path("modules/.runtime/{$language}")]);
@@ -59,6 +60,9 @@ class ModuleMakeLanguageTest extends BaseTestCase
         $this->assertTrue($module->isEnabled());
 
         $this->assertStringContainsString('name = "module-payments"', $this->read('Payments/Cargo.toml'));
+        $this->assertStringContainsString("laravel-harmony-modules = \"0.9\"\n", $this->read('Payments/Cargo.toml'));
+        $this->assertStringContainsString("laravel-harmony-modules = \"0.9\"\n", $this->read('.runtime/rust/Cargo.toml'));
+        $this->assertStringContainsString('`php artisan module:seed Payments`', $this->read('Payments/database/seeders/mod.rs'));
         $this->assertStringContainsString('impl ServiceProvider for PaymentsServiceProvider', $this->read('Payments/src/lib.rs'));
         $this->assertFileExists(base_path('modules/Payments/build.rs'));
         $this->assertFileDoesNotExist(base_path('modules/Payments/composer.json'));
@@ -76,7 +80,11 @@ class ModuleMakeLanguageTest extends BaseTestCase
         $this->assertStringContainsString('module modules/blog', $this->read('Blog/go.mod'));
         $this->assertStringContainsString('package blog', $this->read('Blog/module.go'));
         $this->assertStringContainsString('func (Module) Migrations() []modules.Migration { return migrations.All }', $this->read('Blog/module.go'));
-        $this->assertStringContainsString('github.com/outafrica/laravel-harmony-modules/go v0.0.0', $this->read('Blog/go.mod'));
+        foreach (['Blog/go.mod', '.runtime/go/go.mod'] as $manifest) {
+            $this->assertStringContainsString('github.com/outafrica/laravel-harmony-modules/go v0.9.0', $this->read($manifest));
+            $this->assertStringNotContainsString('replace github.com/outafrica/laravel-harmony-modules/go', $this->read($manifest));
+        }
+        $this->assertStringContainsString('for php artisan module:seed Blog.', $this->read('Blog/module.go'));
         $this->assertStringNotContainsString('go-framework', $this->read('Blog/go.mod'));
         $this->assertStringContainsString('func (Module) Seeders() []laravel.Seeder { return seeders.All }', $this->read('Blog/module.go'));
         $this->assertMatchesRegularExpression(
@@ -208,6 +216,46 @@ class ModuleMakeLanguageTest extends BaseTestCase
         $this->assertStringContainsString('github.com/mine/package v1.0.0', $mod);
         $this->assertSame(1, substr_count($mod, 'modules/blog v0.0.0'));
         $this->assertSame(1, substr_count($mod, 'modules/comments => ../../Comments'));
+    }
+
+    public function test_a_companion_made_before_0_5_moves_from_vendor_to_the_published_package()
+    {
+        $this->make('Payments', 'rust');
+        $this->make('Blog', 'go');
+        $old = [
+            '.runtime/rust/Cargo.toml' => str_replace('laravel-harmony-modules = "0.9"', 'laravel-harmony-modules = { path = "../../../vendor/outafrica/laravel-harmony-modules/rust" }', $this->read('.runtime/rust/Cargo.toml')),
+            'Payments/Cargo.toml' => str_replace('laravel-harmony-modules = "0.9"', 'laravel-harmony-modules = { path = "../../vendor/outafrica/laravel-harmony-modules/rust" }', $this->read('Payments/Cargo.toml')),
+            '.runtime/go/go.mod' => str_replace('laravel-harmony-modules/go v0.9.0', 'laravel-harmony-modules/go v0.0.0', $this->read('.runtime/go/go.mod'))
+                ."\nreplace github.com/outafrica/laravel-harmony-modules/go => ../../../vendor/outafrica/laravel-harmony-modules/go\n",
+        ];
+        foreach ($old as $path => $content) {
+            file_put_contents(base_path("modules/{$path}"), $content);
+        }
+
+        // Making a module moves the companion.
+        $this->make('Refunds', 'rust');
+        $this->make('Comments', 'go');
+        $this->assertStringContainsString("laravel-harmony-modules = \"0.9\"\n", $this->read('.runtime/rust/Cargo.toml'));
+        $mod = $this->read('.runtime/go/go.mod');
+        $this->assertStringContainsString('github.com/outafrica/laravel-harmony-modules/go v0.9.0', $mod);
+        $this->assertStringNotContainsString('vendor', $mod);
+
+        // A Rust module that still takes it from vendor would build a second copy: it stops the companion until module:companion moves it.
+        $this->assertSame(1, $this->artisan('module:migrate-status', ['module' => ['Payments'], '--no-interaction' => true]));
+        $this->assertStringContainsString('Module [Payments] takes laravel-harmony-modules from a folder', $this->printed());
+        $this->assertSame(0, $this->artisan('module:companion', ['--no-interaction' => true]));
+        $this->assertStringContainsString("laravel-harmony-modules = \"0.9\"\n", $this->read('Payments/Cargo.toml'));
+    }
+
+    public function test_your_own_replace_of_the_go_package_stays()
+    {
+        $this->make('Blog', 'go');
+        $mod = $this->read('.runtime/go/go.mod')."\nreplace github.com/outafrica/laravel-harmony-modules/go => /home/me/laravel-harmony-modules/go\n";
+        file_put_contents(base_path('modules/.runtime/go/go.mod'), $mod);
+
+        $this->make('Comments', 'go');
+
+        $this->assertStringContainsString('replace github.com/outafrica/laravel-harmony-modules/go => /home/me/laravel-harmony-modules/go', $this->read('.runtime/go/go.mod'));
     }
 
     public function test_a_companion_made_with_0_1_stops_using_our_laravel_go()

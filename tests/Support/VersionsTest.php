@@ -14,7 +14,7 @@ class VersionsTest extends BaseTestCase
         rust-version = "1.99"
 
         [dependencies]
-        laravel-harmony-modules = { path = "../../vendor/outafrica/laravel-harmony-modules/rust" }
+        laravel-harmony-modules = "0.9"
         laravel-rust = { version = "0.7", default-features = false, features = ["database"] }
         serde = "1"
         TOML;
@@ -25,7 +25,7 @@ class VersionsTest extends BaseTestCase
         go 1.27
 
         require (
-        	github.com/outafrica/laravel-harmony-modules/go v0.0.0
+        	github.com/outafrica/laravel-harmony-modules/go v0.9.0
         	go.laravel.com v0.7.0
         )
         MOD;
@@ -36,7 +36,8 @@ class VersionsTest extends BaseTestCase
 
         // The versions these tests are written for, whatever the package defaults to: the framework updater changes
         // the defaults, and these tests don't follow them.
-        config(['modules.versions' => ['rust' => '1.99', 'laravel-rust' => '0.7', 'go' => '1.27', 'laravel-go' => 'v0.7.0']]);
+        config(['modules.versions' => ['rust' => '1.99', 'laravel-rust' => '0.7', 'go' => '1.27', 'laravel-go' => 'v0.7.0',
+            'laravel-harmony-modules' => '0.9', 'laravel-harmony-modules-go' => 'v0.9.0', 'laravel-harmony' => '0.3', 'laravel-harmony-go' => 'v0.3.0']]);
     }
 
     public function test_the_projects_versions_pass()
@@ -65,6 +66,9 @@ class VersionsTest extends BaseTestCase
             'a newer Laravel Go' => ['go', str_replace('v0.7.0', 'v0.8.0', self::GO_MOD), 'asks for go.laravel.com v0.8.0, but this project uses v0.7.0 (modules.versions.laravel-go).'],
             'a single require line' => ['go', "go 1.27\n\nrequire go.laravel.com v0.4.1\n", 'asks for go.laravel.com v0.4.1'],
             'another Go' => ['go', str_replace('go 1.27', 'go 1.28', self::GO_MOD), 'asks for go 1.28, but this project uses 1.27 (modules.versions.go).'],
+            'another release of this package' => ['rust', str_replace('"0.9"', '"0.8"', self::CARGO), 'asks for laravel-harmony-modules 0.8, but this project uses 0.9 (the installed outafrica/laravel-harmony-modules).'],
+            'this package from a folder' => ['rust', str_replace('"0.9"', '{ path = "../../vendor/outafrica/laravel-harmony-modules/rust" }', self::CARGO), 'takes laravel-harmony-modules from a folder, but this project uses version 0.9 from crates.io.'],
+            'laravel-harmony from a folder' => ['rust', "laravel-harmony = { path = \"../../vendor/outafrica/laravel-harmony/rust\", features = [\"redis\"] }\n", 'takes laravel-harmony from a folder, but this project uses version 0.3 from crates.io.'],
         ];
     }
 
@@ -75,6 +79,41 @@ class VersionsTest extends BaseTestCase
 
         $this->assertCount(1, $differences);
         $this->assertStringStartsWith($expected, $differences[0]);
+    }
+
+    public function test_a_go_module_may_ask_for_another_release_of_the_go_packages()
+    {
+        // Go builds one version of each package, the newest that any module asks for, so nothing breaks.
+        config(['modules.versions.laravel-harmony-go' => 'v0.3.0']);
+
+        $this->assertSame([], Versions::differences('go', str_replace('v0.9.0', 'v0.8.0', self::GO_MOD)."require github.com/outafrica/laravel-harmony/go v0.2.0\n"));
+    }
+
+    public function test_write_moves_the_packages_from_vendor_to_their_releases()
+    {
+        $cargo = "[dependencies]\nlaravel-harmony-modules = { path = \"../../vendor/outafrica/laravel-harmony-modules/rust\" }\n"
+            ."laravel-harmony = { path = \"../../vendor/outafrica/laravel-harmony/rust\", features = [\"redis\"] }\nlaravel-harmony-modules-macros = { path = \"x\" }\n";
+        $mod = "module companion\n\ngo 1.27\n\nrequire (\n\tgithub.com/outafrica/laravel-harmony-modules/go v0.0.0\n\tgo.laravel.com v0.7.0\n)\n\n"
+            ."replace github.com/outafrica/laravel-harmony-modules/go => ../../../vendor/outafrica/laravel-harmony-modules/go\n\n"
+            ."require github.com/outafrica/laravel-harmony/go v0.0.0\n\nreplace github.com/outafrica/laravel-harmony/go => ../../../vendor/outafrica/laravel-harmony/go\n";
+
+        $this->assertSame(
+            "[dependencies]\nlaravel-harmony-modules = \"0.9\"\nlaravel-harmony = { version = \"0.3\", features = [\"redis\"] }\nlaravel-harmony-modules-macros = { path = \"x\" }\n",
+            Versions::packages('rust', $cargo),
+        );
+        $this->assertSame(
+            "module companion\n\ngo 1.27\n\nrequire (\n\tgithub.com/outafrica/laravel-harmony-modules/go v0.9.0\n\tgo.laravel.com v0.7.0\n)\n\n\nrequire github.com/outafrica/laravel-harmony/go v0.3.0\n\n",
+            Versions::packages('go', $mod),
+        );
+    }
+
+    public function test_the_package_version_comes_from_its_cargo_toml()
+    {
+        config(['modules.versions' => []]);
+        preg_match('/^version = "(\d+)\.(\d+)\.\d+"/m', (string) file_get_contents(dirname(__DIR__, 2).'/rust/Cargo.toml'), $match);
+
+        $this->assertSame("{$match[1]}.{$match[2]}", Versions::get('laravel-harmony-modules'));
+        $this->assertSame(Versions::installed('outafrica/laravel-harmony-modules'), ltrim(Versions::get('laravel-harmony-modules-go'), 'v'));
     }
 
     public function test_a_module_that_doesnt_use_the_framework_passes()
@@ -94,7 +133,7 @@ class VersionsTest extends BaseTestCase
 
     public function test_write_changes_the_version_lines_and_nothing_else()
     {
-        config(['modules.versions' => ['rust' => '1.100', 'laravel-rust' => '0.8', 'go' => '1.28', 'laravel-go' => 'v0.8.0']]);
+        config(['modules.versions.rust' => '1.100', 'modules.versions.laravel-rust' => '0.8', 'modules.versions.go' => '1.28', 'modules.versions.laravel-go' => 'v0.8.0']);
 
         $this->assertSame(str_replace(['"1.99"', 'version = "0.7"'], ['"1.100"', 'version = "0.8"'], self::CARGO), Versions::write('rust', self::CARGO));
         $this->assertSame(str_replace(['go 1.27', 'v0.7.0'], ['go 1.28', 'v0.8.0'], self::GO_MOD), Versions::write('go', self::GO_MOD));

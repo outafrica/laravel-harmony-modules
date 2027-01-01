@@ -30,6 +30,15 @@ composer config repositories.local "{\"type\": \"path\", \"url\": \"$work/packag
 composer config allow-plugins.wikimedia/composer-merge-plugin true
 composer config --json extra.merge-plugin.include '["Modules/*/composer.json"]'
 composer require -q --no-interaction --no-scripts "outafrica/laravel-harmony-modules:@dev"
+# Generated modules and companions name this package's release on crates.io and the Go proxy, which may not be out yet,
+# so Cargo and Go build this checkout instead. Cargo takes it from vendor, as the Rust app below does, so both get the
+# same crate. Go's replace line goes into each go.mod that a build or test starts from, and module:make keeps it.
+mkdir -p "$work/.cargo"
+cat > "$work/.cargo/config.toml" <<EOF
+[patch.crates-io]
+laravel-harmony-modules = { path = "$PWD/vendor/outafrica/laravel-harmony-modules/rust" }
+EOF
+local_go() { for folder in "$@"; do (cd "$folder" && go mod edit -replace "github.com/outafrica/laravel-harmony-modules/go=$work/package/go"); done; }
 cp .env.example .env && php artisan key:generate -q
 touch database/database.sqlite
 
@@ -42,9 +51,11 @@ sed -i.bak "s|'environment' => \[\]|'environment' => ['CARGO_TARGET_DIR' => env(
 quietly php artisan module:make Shop --no-interaction
 quietly php artisan module:make Payments Refunds --lang=rust --no-interaction
 quietly php artisan module:make Blog Comments --lang=go --no-interaction
+local_go Modules/.runtime/go Modules/Blog Modules/Comments
 # Without migrations, and with a name that Go reserves. They only have to build.
 quietly php artisan module:make Reports --lang=rust --plain --no-interaction
 quietly php artisan module:make Type --lang=go --plain --no-interaction
+local_go Modules/Type
 mkdir -p Modules/Shop/database/migrations
 cp "$e2e/shop/"*.php Modules/Shop/database/migrations/
 # The second migrations of Refunds and Comments, for --step.
@@ -57,6 +68,7 @@ php "$e2e/check.php" "$PWD"
 # Web requests. Deleting modules above took Payments and Blog away.
 quietly php artisan module:make Payments --lang=rust --no-interaction
 quietly php artisan module:make Blog --lang=go --no-interaction
+local_go Modules/Blog
 export MAIN_PORT=8790 MODULES_RUST_PORT=8791 MODULES_GO_PORT=8792 APP_URL=http://127.0.0.1:8790 SESSION_DRIVER=file CACHE_STORE=file
 sed -i.bak "s|'timeout' => 60|'timeout' => 3|" config/modules.php
 echo "Route::post('/form', fn () => 'form accepted');" >> routes/web.php

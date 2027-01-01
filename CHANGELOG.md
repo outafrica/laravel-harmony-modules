@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New Rust and Go modules and companions require this package's crate from crates.io and its Go package from the Go proxy, at the installed version, instead of taking them from `vendor`. So do the laravel-harmony lines of the shared login. Run `php artisan module:companion` after upgrading: it moves the companion and every module, and until then a Rust module that still takes a crate from `vendor` stops its companion, as it would build a second copy. A `replace` line of your own for either Go package stays
+- The comments that generated Rust and Go files have about running a command, such as `php artisan module:seed Blog`, come from a `$RUN$` placeholder, so that a Rust or Go main app can name its own command
 - Each release also publishes the Rust code to crates.io, as `laravel-harmony-modules` and `laravel-harmony-modules-macros`, and the Go code to the Go proxy, from a `go/v<version>` tag, so that a Rust or Go app can install it without PHP
 - CI tests the shared login against laravel-harmony's main again, which is on Laravel Rust 0.7 since laravel-harmony's PR 29
 

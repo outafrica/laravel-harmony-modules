@@ -2,7 +2,6 @@
 
 namespace Nwidart\Modules\Generators;
 
-use Composer\InstalledVersions;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Str;
 use Nwidart\Modules\Contracts\RepositoryInterface;
@@ -20,6 +19,9 @@ use Nwidart\Modules\Support\Versions;
 class CompanionGenerator
 {
     public const LANGUAGES = ['rust', 'go'];
+
+    /** How the comments in the stubs say to run a command: in a PHP main app, with artisan. */
+    private const RUN = 'php artisan';
 
     /** What finds laravel-harmony in Cargo.toml or go.mod. */
     public const LOGIN_LINE = '~^\s*(?:require\s+)?(?:laravel-harmony = |github\.com/outafrica/laravel-harmony/go v)~m';
@@ -60,10 +62,10 @@ class CompanionGenerator
         $replaces = [
             'name' => $name,
             'lower' => strtolower($name),
+            'run' => self::RUN,
             'language' => $this->language,
             'table' => $table,
             'migration' => $migration,
-            'package' => $this->relative($path, $this->package()),
             'go_package' => $this->goPackage($name),
             'login' => $this->login($path),
             // For the Vite files, which PHP modules share.
@@ -135,7 +137,7 @@ class CompanionGenerator
             default => 'plain',
         };
         $folder = "{$path}/database/migrations";
-        $replaces = ['name' => $module, 'table' => (string) $parser->getTableName(), 'function' => Str::camel($name)];
+        $replaces = ['name' => $module, 'run' => self::RUN, 'table' => (string) $parser->getTableName(), 'function' => Str::camel($name)];
 
         if ($this->language === 'rust') {
             $stub = $kind === 'create' ? 'rust/migration' : "rust/migration-{$kind}";
@@ -156,7 +158,7 @@ class CompanionGenerator
         $note = null;
 
         if (! $this->files->exists($list)) {
-            $contents = (string) new Stub('/go/migrations.stub', ['name' => $module, 'entry' => $entry]);
+            $contents = (string) new Stub('/go/migrations.stub', ['name' => $module, 'run' => self::RUN, 'entry' => $entry]);
             $note = "Add func (Module) Migrations() []modules.Migration { return migrations.All } to module.go, with the imports \"modules/{$this->goPackage($module)}/database/migrations\" and modules \"github.com/outafrica/laravel-harmony-modules/go\", so that the module's migrations run and can be rolled back.";
         } else {
             $contents = $this->files->get($list);
@@ -206,7 +208,7 @@ class CompanionGenerator
         }
 
         ksort($modules);
-        $replaces = ['package' => $this->relative($folder, $this->package()), ...Versions::replacements()];
+        $replaces = Versions::replacements();
         $this->linkPublic($folder);
 
         [$manifest, $main] = $this->language === 'rust' ? ['Cargo.toml', 'src/main.rs'] : ['go.mod', 'main.go'];
@@ -319,6 +321,8 @@ class CompanionGenerator
      */
     private function cargo(string $content, string $folder, array $modules): string
     {
+        // A companion made before 0.5 takes this package from vendor: it moves to crates.io with the modules.
+        $content = Versions::packages('rust', $content);
         $list = $this->list($content) ?? throw CompanionNotConfigured::list("{$folder}/Cargo.toml", self::LIST_START, self::LIST_END);
         $lines = $this->lines($modules, fn (string $name, string $path) => 'module-'.strtolower($name)." = { path = \"{$this->relative($folder, $path)}\" }\n");
 
@@ -351,7 +355,10 @@ class CompanionGenerator
      */
     private function goMod(string $content, string $folder, array $modules): string
     {
-        $content = rtrim((string) preg_replace('/^\s*(?:require\s+|replace\s+)?(?:modules\/\w+|github\.com\/outafrica\/laravel-harmony\/go) (?:v0\.0\.0|=>).*\n?/m', '', $content))."\n";
+        // A companion made before 0.5 takes this package from vendor: it moves to the Go proxy with the modules.
+        $content = Versions::packages('go', $content);
+        // Ours: the modules, by their path modules/<name>, and laravel-harmony, which login() adds back when it's installed.
+        $content = rtrim((string) preg_replace('/^\s*(?:require\s+|replace\s+)?(?:modules\/\w+ (?:v0\.0\.0|=>)|github\.com\/outafrica\/laravel-harmony\/go v\S+\s*$).*\n?/m', '', $content))."\n";
         // Companions made with 0.1 used our version of Laravel Go for rollbacks. The released one is enough now.
         $content = (string) preg_replace('/^[ \t]*(?:\/\/ No release of Laravel Go has Down yet|(?:replace[ \t]+)?go\.laravel\.com => github\.com\/outafrica\/go-framework ).*\n/m', '', $content);
 
@@ -370,11 +377,15 @@ class CompanionGenerator
             return '';
         }
 
-        $path = $this->relative($folder, (string) realpath($library));
+        $version = Versions::get($this->language === 'rust' ? 'laravel-harmony' : 'laravel-harmony-go');
+
+        if ($version === '') {
+            throw new \RuntimeException('Cannot tell which version of outafrica/laravel-harmony is installed: its rust/Cargo.toml names none.');
+        }
 
         return $this->language === 'rust'
-            ? "laravel-harmony = { path = \"{$path}\", features = [\"redis\"] }\n"
-            : "\nrequire github.com/outafrica/laravel-harmony/go v0.0.0\n\nreplace github.com/outafrica/laravel-harmony/go => {$path}\n";
+            ? "laravel-harmony = { version = \"{$version}\", features = [\"redis\"] }\n"
+            : "\nrequire github.com/outafrica/laravel-harmony/go {$version}\n";
     }
 
     private function goPackage(string $name): string
@@ -401,17 +412,6 @@ class CompanionGenerator
         $path = config("modules.companions.{$this->language}.path");
 
         return is_string($path) && $path !== '' ? rtrim($path, '/').($file === null ? '' : "/{$file}") : null;
-    }
-
-    /**
-     * The folder of this package's library for the language.
-     */
-    private function package(): string
-    {
-        $name = 'outafrica/laravel-harmony-modules';
-        $path = InstalledVersions::isInstalled($name) ? InstalledVersions::getInstallPath($name) : null;
-
-        return ($path ?? dirname(__DIR__, 2)).'/'.$this->language;
     }
 
     /**
