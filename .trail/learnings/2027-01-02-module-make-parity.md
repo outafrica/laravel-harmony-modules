@@ -1,0 +1,8 @@
+# Parity and no-PHP checks for module:make
+
+- Part 7 of `module:make` in Rust and Go main apps. `e2e/roots.sh` makes empty Rust and Go main apps that build this checkout (Cargo through `[patch.crates-io]` in `$work/.cargo/config.toml`, Go through a replace line), and runs their commands with `env -i` and only the app's settings; `parity.sh` and `without-php.sh` source it.
+- `e2e/parity.sh` makes Payments, Refunds (plain), Blog, Type (a name Go reserves) and Comments (plain) with PHP, in a Rust app and in a Go app, and `e2e/compare.py` compares the modules and both companions. Only the migration's time and the run command may differ; links are compared by target, not followed, as a companion's `public` links to each app's own.
+- `e2e/without-php.sh` refuses to run while `php` is on the PATH; CI moves PHP away first. Locally, a PATH of the Rust toolchain's `bin`, `$(go env GOROOT)/bin` and the system folders has no PHP on macOS. It also checks that `--lang=php` says PHP is missing and writes nothing. The hand-off with PHP present is covered by the Rust and Go unit tests, with a script standing in for PHP.
+- The first run found a real bug that the unit test had written down as right: Go reads a `replace` target as a folder only when it starts with `./`, `../` or `/`, and the Go app's `go.mod` had `Modules/Blog`. Companions never had this, as their modules are always `../../<Name>`. `goFolder` adds `./`.
+- The app settings are passed quoted: this machine's PATH has a space in it (Herd's folder), and word-splitting an echoed list broke it.
+- On the Ubuntu runner `/bin` links to `/usr/bin`, so `which -a php` lists one php twice and a `mv` of each fails on the second. The CI step moves `command -v php` until there is none.

@@ -1,4 +1,4 @@
-//! The $NAME$ module's seeders: the `#[seeder]` functions of its crate. `php artisan module:seed $NAME$`
+//! The $NAME$ module's seeders: the `#[seeder]` functions of its crate. `$RUN$ module:seed $NAME$`
 //! runs the default one, and `--class` names another.
 
 use laravel::db::seeder;

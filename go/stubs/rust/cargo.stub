@@ -1,0 +1,10 @@
+[package]
+name = "module-$LOWER$"
+version = "0.1.0"
+edition = "2024"
+rust-version = "$RUST_VERSION$"
+publish = false
+
+[dependencies]
+laravel-harmony-modules = "$MODULES_RUST$"
+$LOGIN$laravel-rust = { version = "$LARAVEL_RUST$", default-features = false, features = ["database"] }

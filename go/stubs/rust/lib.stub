@@ -1,0 +1,24 @@
+//! The $NAME$ module.
+
+use laravel::container::Registrar;
+use laravel::foundation::ServiceProvider;
+
+laravel_harmony_modules::migrations!(fn migrations = "database/migrations");
+
+#[path = "../database/seeders/mod.rs"]
+pub mod seeders;
+
+pub struct $NAME$ServiceProvider;
+
+impl ServiceProvider for $NAME$ServiceProvider {
+    fn register(&self, app: &mut Registrar) {
+        migrations().register(app);
+        app.routing().web(|route| {
+            route.get("/$LOWER$", index);
+        });
+    }
+}
+
+pub async fn index() -> &'static str {
+    "$NAME$ works."
+}

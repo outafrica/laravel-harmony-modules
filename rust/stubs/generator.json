@@ -1,0 +1,474 @@
+{
+    "versions": {
+        "rust": "1.99",
+        "laravel-rust": "0.7",
+        "go": "1.27",
+        "laravel-go": "v0.7.0"
+    },
+    "go_reserved": [
+        "break",
+        "case",
+        "chan",
+        "const",
+        "continue",
+        "default",
+        "defer",
+        "else",
+        "fallthrough",
+        "for",
+        "func",
+        "go",
+        "goto",
+        "if",
+        "import",
+        "interface",
+        "map",
+        "package",
+        "range",
+        "return",
+        "select",
+        "struct",
+        "switch",
+        "type",
+        "var",
+        "init",
+        "internal",
+        "main",
+        "testdata",
+        "vendor",
+        "all",
+        "context",
+        "db",
+        "error",
+        "laravel",
+        "modules",
+        "nil",
+        "schema",
+        "string"
+    ],
+    "singular": {
+        "uninflected": [
+            "\\w+media",
+            "advice",
+            "aircraft",
+            "amoyese",
+            "art",
+            "audio",
+            "baggage",
+            "bison",
+            "borghese",
+            "bream",
+            "breeches",
+            "britches",
+            "buffalo",
+            "butter",
+            "cantus",
+            "carp",
+            "cattle",
+            "chassis",
+            "clippers",
+            "clothing",
+            "coal",
+            "cod",
+            "coitus",
+            "compensation",
+            "congoese",
+            "contretemps",
+            "coreopsis",
+            "corps",
+            "cotton",
+            "data",
+            "debris",
+            "deer",
+            "diabetes",
+            "djinn",
+            "education",
+            "eland",
+            "elk",
+            "emoji",
+            "equipment",
+            "evidence",
+            "faroese",
+            "feedback",
+            "fish",
+            "flounder",
+            "flour",
+            "foochowese",
+            "food",
+            "furniture",
+            "gallows",
+            "genevese",
+            "genoese",
+            "gilbertese",
+            "gold",
+            "headquarters",
+            "herpes",
+            "hijinks",
+            "homework",
+            "hottentotese",
+            "impatience",
+            "information",
+            "innings",
+            "jackanapes",
+            "jeans",
+            "jedi",
+            "kin",
+            "kiplingese",
+            "knowledge",
+            "kongoese",
+            "leather",
+            "love",
+            "lucchese",
+            "luggage",
+            "mackerel",
+            "Maltese",
+            "management",
+            "metadata",
+            "mews",
+            "money",
+            "moose",
+            "mumps",
+            "music",
+            "nankingese",
+            "news",
+            "nexus",
+            "niasese",
+            "nutrition",
+            "offspring",
+            "oil",
+            "patience",
+            "pekingese",
+            "piedmontese",
+            "pincers",
+            "pistoiese",
+            "plankton",
+            "pliers",
+            "pokemon",
+            "police",
+            "polish",
+            "portuguese",
+            "proceedings",
+            "progress",
+            "rabies",
+            "rain",
+            "research",
+            "rhinoceros",
+            "rice",
+            "salmon",
+            "sand",
+            "sarawakese",
+            "scissors",
+            "sea[- ]bass",
+            "series",
+            "shavese",
+            "shears",
+            "sheep",
+            "siemens",
+            "silk",
+            "sms",
+            "soap",
+            "social media",
+            "spam",
+            "species",
+            "staff",
+            "sugar",
+            "swine",
+            "talent",
+            "toothpaste",
+            "traffic",
+            "travel",
+            "trousers",
+            "trout",
+            "tuna",
+            "us",
+            "vermontese",
+            "vinegar",
+            "weather",
+            "wenchowese",
+            "wheat",
+            "whiting",
+            "wildebeest",
+            "wood",
+            "wool",
+            "yengeese",
+            ".*ss",
+            "clothes",
+            "data",
+            "fascia",
+            "fuchsia",
+            "galleria",
+            "mafia",
+            "militia",
+            "pants",
+            "petunia",
+            "sepia",
+            "trivia",
+            "utopia"
+        ],
+        "irregular": {
+            "abuses": "abuse",
+            "algae": "alga",
+            "atlases": "atlas",
+            "avalanches": "avalanche",
+            "axes": "axe",
+            "beefs": "beef",
+            "blouses": "blouse",
+            "brothers": "brother",
+            "brownies": "brownie",
+            "caches": "cache",
+            "cafes": "cafe",
+            "canvases": "canvas",
+            "caves": "cave",
+            "chateaux": "chateau",
+            "children": "child",
+            "cookies": "cookie",
+            "corpuses": "corpus",
+            "cows": "cow",
+            "criteria": "criterion",
+            "curricula": "curriculum",
+            "curves": "curve",
+            "demos": "demo",
+            "dice": "die",
+            "dominoes": "domino",
+            "echoes": "echo",
+            "emphases": "emphasis",
+            "epochs": "epoch",
+            "foes": "foe",
+            "feet": "foot",
+            "fungi": "fungus",
+            "ganglions": "ganglion",
+            "gases": "gas",
+            "genies": "genie",
+            "genera": "genus",
+            "geese": "goose",
+            "graffiti": "graffito",
+            "graves": "grave",
+            "hippopotami": "hippopotamus",
+            "hoaxes": "hoax",
+            "hoofs": "hoof",
+            "humans": "human",
+            "irises": "iris",
+            "larvae": "larva",
+            "leaves": "leaf",
+            "lenses": "lens",
+            "loaves": "loaf",
+            "men": "man",
+            "media": "medium",
+            "memoranda": "memorandum",
+            "monies": "money",
+            "mongooses": "mongoose",
+            "mottoes": "motto",
+            "moves": "move",
+            "mythoi": "mythos",
+            "neuroses": "neurosis",
+            "niches": "niche",
+            "niveaux": "niveau",
+            "nuclei": "nucleus",
+            "numina": "numen",
+            "nurseries": "nursery",
+            "oases": "oasis",
+            "occiputs": "occiput",
+            "octopuses": "octopus",
+            "opuses": "opus",
+            "oxen": "ox",
+            "passersby": "passerby",
+            "penises": "penis",
+            "people": "person",
+            "plateaux": "plateau",
+            "runners-up": "runner-up",
+            "safes": "safe",
+            "saves": "save",
+            "sexes": "sex",
+            "sieves": "sieve",
+            "soliloquies": "soliloquy",
+            "sons-in-law": "son-in-law",
+            "stadiums": "stadium",
+            "syllabi": "syllabus",
+            "testes": "testis",
+            "thieves": "thief",
+            "teeth": "tooth",
+            "tornadoes": "tornado",
+            "trilbys": "trilby",
+            "turfs": "turf",
+            "valves": "valve",
+            "volcanoes": "volcano",
+            "waves": "wave",
+            "zombies": "zombie"
+        },
+        "rules": [
+            {
+                "pattern": "(s)tatuses$",
+                "replacement": "${1}${2}tatus"
+            },
+            {
+                "pattern": "(s)tatus$",
+                "replacement": "${1}${2}tatus"
+            },
+            {
+                "pattern": "(c)ampus$",
+                "replacement": "${1}${2}ampus"
+            },
+            {
+                "pattern": "^(.*)(menu)s$",
+                "replacement": "${1}${2}"
+            },
+            {
+                "pattern": "(quiz)zes$",
+                "replacement": "${1}"
+            },
+            {
+                "pattern": "(matr)ices$",
+                "replacement": "${1}ix"
+            },
+            {
+                "pattern": "(vert|ind)ices$",
+                "replacement": "${1}ex"
+            },
+            {
+                "pattern": "^(ox)en",
+                "replacement": "${1}"
+            },
+            {
+                "pattern": "(alias)(es)*$",
+                "replacement": "${1}"
+            },
+            {
+                "pattern": "(buffal|her|potat|tomat|volcan)oes$",
+                "replacement": "${1}o"
+            },
+            {
+                "pattern": "(alumn|bacill|cact|foc|fung|nucle|radi|stimul|syllab|termin|viri?)i$",
+                "replacement": "${1}us"
+            },
+            {
+                "pattern": "([ftw]ax)es",
+                "replacement": "${1}"
+            },
+            {
+                "pattern": "(analys|ax|cris|test|thes)es$",
+                "replacement": "${1}is"
+            },
+            {
+                "pattern": "(shoe|slave)s$",
+                "replacement": "${1}"
+            },
+            {
+                "pattern": "(o)es$",
+                "replacement": "${1}"
+            },
+            {
+                "pattern": "ouses$",
+                "replacement": "ouse"
+            },
+            {
+                "pattern": "([^a])uses$",
+                "replacement": "${1}us"
+            },
+            {
+                "pattern": "([m|l])ice$",
+                "replacement": "${1}ouse"
+            },
+            {
+                "pattern": "(x|ch|ss|sh)es$",
+                "replacement": "${1}"
+            },
+            {
+                "pattern": "(m)ovies$",
+                "replacement": "${1}${2}ovie"
+            },
+            {
+                "pattern": "(s)eries$",
+                "replacement": "${1}${2}eries"
+            },
+            {
+                "pattern": "([^aeiouy]|qu)ies$",
+                "replacement": "${1}y"
+            },
+            {
+                "pattern": "([lr])ves$",
+                "replacement": "${1}f"
+            },
+            {
+                "pattern": "(tive)s$",
+                "replacement": "${1}"
+            },
+            {
+                "pattern": "(hive)s$",
+                "replacement": "${1}"
+            },
+            {
+                "pattern": "(drive)s$",
+                "replacement": "${1}"
+            },
+            {
+                "pattern": "(dive)s$",
+                "replacement": "${1}"
+            },
+            {
+                "pattern": "(olive)s$",
+                "replacement": "${1}"
+            },
+            {
+                "pattern": "([^fo])ves$",
+                "replacement": "${1}fe"
+            },
+            {
+                "pattern": "(^analy)ses$",
+                "replacement": "${1}sis"
+            },
+            {
+                "pattern": "(analy|diagno|^ba|(p)arenthe|(p)rogno|(s)ynop|(t)he)ses$",
+                "replacement": "${1}${2}sis"
+            },
+            {
+                "pattern": "(tax)a$",
+                "replacement": "${1}on"
+            },
+            {
+                "pattern": "(c)riteria$",
+                "replacement": "${1}riterion"
+            },
+            {
+                "pattern": "([ti])a$",
+                "replacement": "${1}um",
+                "unless": "regatta$"
+            },
+            {
+                "pattern": "(p)eople$",
+                "replacement": "${1}${2}erson"
+            },
+            {
+                "pattern": "(m)en$",
+                "replacement": "${1}an"
+            },
+            {
+                "pattern": "(c)hildren$",
+                "replacement": "${1}${2}hild"
+            },
+            {
+                "pattern": "(f)eet$",
+                "replacement": "${1}oot"
+            },
+            {
+                "pattern": "(n)ews$",
+                "replacement": "${1}${2}ews"
+            },
+            {
+                "pattern": "eaus$",
+                "replacement": "eau"
+            },
+            {
+                "pattern": "^tights$",
+                "replacement": "tights"
+            },
+            {
+                "pattern": "^shorts$",
+                "replacement": "shorts"
+            },
+            {
+                "pattern": "s$",
+                "replacement": ""
+            }
+        ]
+    }
+}

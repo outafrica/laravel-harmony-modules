@@ -53,6 +53,13 @@ jobs:
       - run: composer update --no-interaction --no-progress
       - run: composer analyse
       - run: composer lint:check
+      # The Rust and Go packages carry copies of the stubs they need, and of what generator.json takes from PHP:
+      # they must match src/Commands/stubs and this package's PHP.
+      - name: The copies of the stubs match
+        run: |
+          php scripts/generator-data.php
+          scripts/sync-stubs.sh
+          git status --porcelain -- resources/generator.json rust/stubs go/stubs | grep . && { echo "::error::Run php scripts/generator-data.php and scripts/sync-stubs.sh, and commit what they change."; git diff -- resources/generator.json rust/stubs go/stubs; exit 1; } || true
 
   go:
     name: Go
@@ -161,6 +168,34 @@ jobs:
           path: |
             ${{ runner.temp }}/coverage/go.out
             ${{ runner.temp }}/coverage/rust.lcov
+
+  # module:make in a Rust and a Go main app writes the same modules and companions as PHP's.
+  parity:
+    name: module:make in PHP, Rust and Go
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *php
+      - *go
+      - *rust
+      - run: e2e/parity.sh
+
+  # A Rust and a Go main app make modules, build and serve them, on a machine without PHP.
+  without-php:
+    name: module:make without PHP
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *go
+      - *rust
+      - name: Take PHP away
+        # /bin is a link to /usr/bin, so the same php can be on the PATH twice.
+        run: |
+          while php=$(command -v php); do sudo mv "$php" "$php.hidden" && hash -r; done
+          ! command -v php
+      - run: e2e/without-php.sh
 
   # Installs the package with Pico (picophp.dev), a package manager that reads composer.json, and
   # runs the tests. Pico is new, so a failure here is reported but doesn't fail the run.

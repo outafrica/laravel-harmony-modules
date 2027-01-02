@@ -6,5 +6,5 @@ rust-version = "$RUST_VERSION$"
 publish = false
 
 [dependencies]
-laravel-harmony-modules = { path = "$PACKAGE$" }
+laravel-harmony-modules = "$MODULES_RUST$"
 $LOGIN$laravel-rust = { version = "$LARAVEL_RUST$", default-features = false, features = ["database"] }

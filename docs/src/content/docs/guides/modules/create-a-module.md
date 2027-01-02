@@ -1,6 +1,6 @@
 ---
 title: Create a module
-description: Generate a web, API, plain or Inertia module with module:make, create several at once, and set the author.
+description: Generate a web, API, plain or Inertia module with module:make, write one in Rust or Go, create several at once, and set the author.
 ---
 
 To generate a new, enabled module in `Modules/Blog`, run `module:make`. Prerequisites: the package is installed (see [Installation](/laravel-modules/start-here/installation/)) and `composer` is on your `PATH`, because `module:make` runs `composer dump-autoload`.
@@ -36,6 +36,27 @@ Pass a type flag to change the generated scaffold:
   ```
 
 Web is the default. Passing `--web` overrides `--plain` and `--api`. Do not combine `--plain` with `--api` (the combination also falls back to a web module).
+
+## Write a module in Rust or Go
+
+`--lang` picks the module's language: `php`, the default, `rust` or `go`:
+
+```bash
+php artisan module:make Payments --lang=rust
+```
+
+A module in Rust or Go has a `module.json`, its own `Cargo.toml` or `go.mod`, a service provider, a first migration and seeders, and the assets of a web module, but no PHP classes. It runs in a companion beside the app, which `module:make` makes when it isn't there, and `module:serve` runs. `--plain`, `--force` and `--disabled` work as for a PHP module; `--api`, `--web`, `--inertia` and the author options are only for PHP.
+
+### In a Rust or Go main app
+
+An app written in Laravel Rust or Laravel Go has `module:make` too, and needs no PHP for modules in Rust or Go. Its own language is the default: a module in it is compiled into the app, and one in the other language goes in a companion. `--lang=php` runs PHP's `module:make` in the PHP companion:
+
+```bash
+cargo run -- module:make Payments
+go run . module:make Blog --lang=rust
+```
+
+See [Use a Rust app as the main app](/laravel-modules/guides/modules/use-a-rust-app-as-the-main-app/#make-a-module) and [Use a Go app as the main app](/laravel-modules/guides/modules/use-a-go-app-as-the-main-app/#make-a-module).
 
 ## Create several modules at once
 

@@ -202,6 +202,12 @@ def open_request(framework, current, newest):
 
     run("git", "switch", "--force-create", branch, BASE)
     framework.apply(newest)
+    if Path("scripts/generator-data.php").is_file():
+        # module:make in a Rust or Go main app reads the default versions from copies of resources/generator.json.
+        if not Path("vendor").is_dir():
+            run("composer", "install", "--no-interaction", "--no-progress")
+        run("php", "scripts/generator-data.php")
+        run("scripts/sync-stubs.sh")
     if not output("git", "status", "--porcelain"):
         print(f"{framework.name} {newest} changes nothing here")
         return

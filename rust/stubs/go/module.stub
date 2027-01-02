@@ -1,0 +1,37 @@
+// Package $GO_PACKAGE$ is the $NAME$ module.
+package $GO_PACKAGE$
+
+import (
+	modules "github.com/outafrica/laravel-harmony-modules/go"
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+
+	"modules/$GO_PACKAGE$/database/migrations"
+	"modules/$GO_PACKAGE$/database/seeders"
+)
+
+type Module struct{}
+
+// New returns the module for the companion.
+func New() Module { return Module{} }
+
+func (Module) Register(app *laravel.Registrar) error {
+	app.Web(func(route *routing.Router, _ *config.Config) {
+		route.Get("/$LOWER$", index)
+	})
+
+	return nil
+}
+
+// Migrations are the module's migrations. Laravel's migrate runs them, and
+// $RUN$ module:migrate-rollback $NAME$ undoes them.
+func (Module) Migrations() []modules.Migration { return migrations.All }
+
+// Seeders are the module's seeders, for $RUN$ module:seed $NAME$.
+func (Module) Seeders() []laravel.Seeder { return seeders.All }
+
+func index(r *web.Request) *web.Response {
+	return web.Text("$NAME$ works.")
+}

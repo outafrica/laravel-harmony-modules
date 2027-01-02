@@ -24,6 +24,8 @@ pub(crate) struct Found {
 /// statuses, and its companions.
 #[derive(Debug)]
 pub(crate) struct MainApp {
+    /// The app's own folder, `APP_BASE_PATH`, with its `Cargo.toml`.
+    pub(crate) base: PathBuf,
     pub(crate) folder: PathBuf,
     pub(crate) store: String,
     pub(crate) found: Vec<Found>,
@@ -70,6 +72,7 @@ impl MainApp {
         );
 
         let mut app = Self {
+            base: base.clone(),
             folder: folder.clone(),
             store: store.clone(),
             found,

@@ -1,4 +1,4 @@
-// Package seeders holds the $NAME$ module's seeders. php artisan module:seed $NAME$
+// Package seeders holds the $NAME$ module's seeders. $RUN$ module:seed $NAME$
 // runs them all in order, and --class runs the one with that name.
 package seeders
 

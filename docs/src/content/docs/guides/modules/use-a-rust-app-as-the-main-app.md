@@ -7,25 +7,50 @@ At the end, a Laravel Rust app answers for all its modules: those in Rust are co
 
 ## Add the modules
 
-Add the Rust crate to the app's `Cargo.toml`, and list the modules written in Rust:
+Add the Rust crate to the app's `Cargo.toml`, with the two lines between which `module:make` lists the app's modules in Rust:
+
+```toml title="Cargo.toml"
+[dependencies]
+laravel-harmony-modules = "0.5"
+# Your modules. module:make and module:delete keep the lines up to the end mark.
+# End of your modules.
+```
+
+Then add the modules to the app, once. `module:make` writes `src/modules.rs`, whose `modules()` lists them:
 
 ```rust title="src/main.rs"
-use laravel_harmony_modules::Modules;
+mod modules;
 
 fn main() -> std::process::ExitCode {
     laravel::Application::configure()
         .with_providers(|providers| {
-            providers.add(Modules::default().with("Payments", module_payments::PaymentsServiceProvider));
+            providers.add(modules::modules());
         })
         .run()
 }
 ```
 
+`modules()` returns `Modules::default()` with a `.with("Payments", module_payments::PaymentsServiceProvider)` for each module. You can list them in `main.rs` yourself instead, but then `module:make` doesn't add new ones for you.
+
 `Modules::default()` reads every `module.json` in `Modules/`, or in `MODULES_PATH`. It sends the addresses of each Go module, `/<prefix>`, `/api/<prefix>` and those under `routes.also`, to the Go companion, with the secret that only this app knows. An address may have several segments, such as `auth/login`. When a path starts with more than one module's address, the longest one wins, so one module can take `auth/login` while another has `auth`. It does so right after Laravel checks the host, before the session starts.
 
-## Make the companion
+## Make a module
 
-The Go companion is the folder `Modules/.runtime/go`. Make it once with `php artisan module:companion`, or copy it from an app that has it. A Rust app has no `module:make` yet: when you add a Go module, add its lines to the companion's `go.mod` and `modules.go` yourself.
+`module:make` works in the Rust app, without PHP:
+
+```bash
+cargo run -- module:make Payments
+cargo run -- module:make Blog --lang=go
+cargo run -- module:make Shop --lang=php
+```
+
+- A module in Rust, the default, goes in `Modules/Payments`, in the app's `Cargo.toml` between the two lines, and in `src/modules.rs`. Rebuild the app to load it. If `Cargo.toml` doesn't have the two lines, the command stops before it writes anything and prints them.
+- A module in Go, with `--lang=go`, goes in the Go companion, the folder `Modules/.runtime/go`, which the command makes when it isn't there. `module:serve` builds the companion with it.
+- A module in PHP, with `--lang=php`, is made by PHP's own `php artisan module:make`, in the [PHP companion](/laravel-modules/guides/modules/run-php-modules-in-a-go-or-rust-app/). It needs PHP.
+
+It takes several names, and `--plain`, `--force` and `--disabled`, as in PHP, and writes the same files as PHP's `module:make`. Their comments say `cargo run --` where PHP's say `php artisan`. A new module asks for the versions of Laravel Rust and Rust that the app's `Cargo.toml` uses, and of this package that the app is built with. A module in Go asks for the Go and Laravel Go versions this release of the package is tested with. If a module or the companion already asks for another version, the command stops and names it, as PHP's does.
+
+The module starts enabled, in `MODULES_STATUSES`, unless you pass `--disabled`.
 
 ## Run it
 

@@ -64,8 +64,10 @@ You don't list modules in the companion's `composer.json`: it loads each PHP mod
 Make it in the companion, which writes it into the main app's `Modules` folder:
 
 ```bash
-./app module:exec php -- module:make Shop
+./app module:make Shop --lang=php
 ```
+
+`module:make --lang=php` runs `php artisan module:make Shop` in the companion, as `./app module:exec php -- module:make Shop` does.
 
 The main app forwards only addresses below the module's prefix: `/<prefix>`, `/api/<prefix>` and those under `routes.also`, as for a Rust or Go module. An address may have several segments, such as `auth/login`. When a path starts with more than one module's address, the longest one wins, so one module can take `auth/login` while another has `auth`. The prefix is `routes.prefix` in `module.json`, or the module's name in lower case. Put the module's routes below it:
 

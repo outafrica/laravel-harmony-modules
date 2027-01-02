@@ -25,7 +25,7 @@ composer bench                      # benchmark this checkout against its base a
 
 PHPStan has no baseline. Lumen is not installed in dev, so `phpstan.neon.dist` ignores `class.notFound` for `Laravel\Lumen\*`. The Lumen classes are deprecated and v14 removes them and this ignore. PHPStan analyses for PHP 8.3 to 8.5 (`phpVersion` in `phpstan.neon.dist`), not for the local PHP, so local results match CI. Correct vendor types in `phpstan/stubs/` (currently `Factory.stub`), not in ignores. `MigrationLoaderTrait` has a `trait.unused` ignore because it is deprecated and removed in v14. Fix new errors. Do not add a baseline or new `ignoreErrors` entries without maintainer approval.
 
-CI (`.github/workflows/tests.yml`) runs `composer test` on PHP 8.3, 8.4 and 8.5 and with the lowest dependency versions, PHPStan and Pint (checks only), the Go and Rust tests, and `e2e/run.sh` and `e2e/login.sh` on every database. Plain test runs need no coverage setup, even with Xdebug loaded. Only `composer test-coverage` needs Xdebug or PCOV. Do not add coverage reports back to `phpunit.xml.dist`.
+CI (`.github/workflows/tests.yml`) runs `composer test` on PHP 8.3, 8.4 and 8.5 and with the lowest dependency versions, PHPStan and Pint (checks only), the Go and Rust tests, `e2e/run.sh` and `e2e/login.sh` on every database, `e2e/parity.sh` (PHP's, a Rust main app's and a Go main app's `module:make` write the same modules) and `e2e/without-php.sh` (`module:make` in a Rust and a Go main app, built and served, with PHP taken off the runner). Plain test runs need no coverage setup, even with Xdebug loaded. Only `composer test-coverage` needs Xdebug or PCOV. Do not add coverage reports back to `phpunit.xml.dist`.
 
 Commit messages must follow Conventional Commits (`fix(scope): description`, see `CONTRIBUTING.md`); CI checks every PR commit. For releases, see `RELEASING.md`.
 
@@ -80,7 +80,7 @@ Gotcha: `FileRepository::scan()` and `ModuleManifest::getModulesData()` cache pe
 
 ### Stubs
 
-Stubs live in `src/Commands/stubs/` and users can publish them to `stubs/nwidart-stubs`. Placeholders use the `$UPPER_SNAKE$` syntax (`$CLASS$`, `$CLASS_NAMESPACE$`, `$LOWER_NAME$`, ...). `Stub::getContents()` uppercases each replacement key and wraps it in `$`. Changing a stub usually changes snapshot output.
+Stubs live in `src/Commands/stubs/` and users can publish them to `stubs/nwidart-stubs`. Placeholders use the `$UPPER_SNAKE$` syntax (`$CLASS$`, `$CLASS_NAMESPACE$`, `$LOWER_NAME$`, ...). `Stub::getContents()` uppercases each replacement key and wraps it in `$`. Changing a stub usually changes snapshot output. `rust/stubs/` and `go/stubs/` are copies of the stubs for modules in Rust and Go, as crates.io and Go's embed only take files inside their package: after changing one of those stubs, run `scripts/sync-stubs.sh` and commit the copies. CI fails when they differ.
 
 ### Config
 

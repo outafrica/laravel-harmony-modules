@@ -23,7 +23,9 @@ import (
 // mainApp is what the commands of a main app share: its modules folder, the
 // modules in it, and the companions that run those in other languages.
 type mainApp struct {
-	env        *config.Env
+	env *config.Env
+	// base is the app's own folder, with its go.mod.
+	base       string
 	folder     string
 	store      string
 	found      []found

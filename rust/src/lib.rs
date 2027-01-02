@@ -15,6 +15,7 @@ mod commands;
 mod companion;
 mod forward;
 mod main_app;
+mod make;
 mod migrations;
 mod status;
 
@@ -188,6 +189,7 @@ impl ServiceProvider for Modules {
             app.commands().add::<commands::Enable>();
             app.commands().add::<commands::Disable>();
             app.commands().add::<commands::List>();
+            app.commands().add::<make::Make>();
         }
         app.commands().add::<Migrate>();
         app.commands().add::<Rollback>();
