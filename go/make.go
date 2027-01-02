@@ -18,7 +18,7 @@ import (
 
 // Version is this release of the package. A module made in a Go main app
 // requires it, and asks for the Rust crate of the same release.
-const Version = "0.4.0"
+const Version = "0.5.0"
 
 // run is how the comments in the files say to run a command, in a Go main app.
 const run = "go run ."

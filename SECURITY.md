@@ -18,7 +18,7 @@ You are credited by name in the advisory and the release notes, unless you ask n
 
 | Version | Security fixes |
 | --- | --- |
-| Latest 0.4.x | Yes |
+| Latest 0.5.x | Yes |
 | Older versions | No. Update to the latest |
 
 Before 1.0, only the latest release gets fixes. [CHANGELOG.md](CHANGELOG.md) lists what each version changes.
@@ -40,8 +40,8 @@ From 0.1.1, each release is signed with [Sigstore](https://www.sigstore.dev/) by
 Composer installs from the release's tag. Each GitHub release has the same files as `laravel-harmony-modules-<version>.tar.gz`. Check it, and compare it with what you installed:
 
 ```bash
-gh release download v0.4.0 --repo outafrica/laravel-harmony-modules --pattern '*.tar.gz'
-gh attestation verify laravel-harmony-modules-0.4.0.tar.gz --repo outafrica/laravel-harmony-modules
+gh release download v0.5.0 --repo outafrica/laravel-harmony-modules --pattern '*.tar.gz'
+gh attestation verify laravel-harmony-modules-0.5.0.tar.gz --repo outafrica/laravel-harmony-modules
 ```
 
 From the first release after 0.1.1, the `v<version>` tag is signed too, and from the first release on crates.io the `go/v<version>` tag, with [gitsign](https://github.com/sigstore/gitsign), so it shows who made it and that it hasn't moved. GitHub doesn't list it as verified, since it doesn't know Sigstore's certificates. Check it with gitsign itself, in a clone of the repository:
