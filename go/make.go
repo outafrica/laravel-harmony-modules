@@ -436,7 +436,7 @@ func (g *generator) root(modules map[string]string) error {
 	var lines, imports, listed strings.Builder
 	for _, name := range sortedNames(modules) {
 		pkg := goPackage(name)
-		fmt.Fprintf(&lines, "\nrequire modules/%s v0.0.0\n\nreplace modules/%s => %s\n", pkg, pkg, relative(g.app.base, modules[name]))
+		fmt.Fprintf(&lines, "\nrequire modules/%s v0.0.0\n\nreplace modules/%s => %s\n", pkg, pkg, goFolder(relative(g.app.base, modules[name])))
 		fmt.Fprintf(&imports, "\n\t\"modules/%s\"", pkg)
 		fmt.Fprintf(&listed, "\n\t\tmodules.Module{Name: %q, Package: %s.New()},", name, pkg)
 	}
@@ -448,6 +448,16 @@ func (g *generator) root(modules map[string]string) error {
 	}
 
 	return write(filepath.Join(g.app.base, "modules.go"), render(rootModules, replace{"imports", imports.String()}, replace{"modules", listed.String()}))
+}
+
+// goFolder is a path as a go.mod replacement reads it: Go takes it for a folder
+// only when it starts with ./, ../ or /.
+func goFolder(path string) string {
+	if strings.HasPrefix(path, "/") || strings.HasPrefix(path, "./") || strings.HasPrefix(path, "../") || filepath.IsAbs(path) {
+		return path
+	}
+
+	return "./" + path
 }
 
 func sortedNames(modules map[string]string) []string {

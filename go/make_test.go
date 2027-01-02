@@ -54,6 +54,9 @@ func TestNamesAreLaravels(t *testing.T) {
 		goPackage("Blog"):                "blog",
 		relative("/app/Modules/.runtime/rust", "/app/public"): "../../../public",
 		relative("/app", "/app/Modules/Payments"):             "Modules/Payments",
+		goFolder("Modules/Blog"):                              "./Modules/Blog",
+		goFolder("../shared/Blog"):                            "../shared/Blog",
+		goFolder("/srv/Blog"):                                 "/srv/Blog",
 	} {
 		if got != want {
 			t.Errorf("got %s, want %s", got, want)
@@ -194,7 +197,7 @@ func TestAModuleInGoIsListedInTheApp(t *testing.T) {
 		t.Error("Type's package")
 	}
 	goMod := read(t, filepath.Join(root, "go.mod"))
-	if !strings.HasSuffix(goMod, "go.laravel.com v0.7.0\n)\n\nrequire modules/blog v0.0.0\n\nreplace modules/blog => Modules/Blog\n\nrequire modules/typemodule v0.0.0\n\nreplace modules/typemodule => Modules/Type\n") {
+	if !strings.HasSuffix(goMod, "go.laravel.com v0.7.0\n)\n\nrequire modules/blog v0.0.0\n\nreplace modules/blog => ./Modules/Blog\n\nrequire modules/typemodule v0.0.0\n\nreplace modules/typemodule => ./Modules/Type\n") {
 		t.Error(goMod)
 	}
 	list := read(t, filepath.Join(root, "modules.go"))

@@ -169,6 +169,33 @@ jobs:
             ${{ runner.temp }}/coverage/go.out
             ${{ runner.temp }}/coverage/rust.lcov
 
+  # module:make in a Rust and a Go main app writes the same modules and companions as PHP's.
+  parity:
+    name: module:make in PHP, Rust and Go
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *php
+      - *go
+      - *rust
+      - run: e2e/parity.sh
+
+  # A Rust and a Go main app make modules, build and serve them, on a machine without PHP.
+  without-php:
+    name: module:make without PHP
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *go
+      - *rust
+      - name: Take PHP away
+        run: |
+          for php in $(which -a php | sort -u); do sudo mv "$php" "$php.hidden"; done
+          ! command -v php
+      - run: e2e/without-php.sh
+
   # Installs the package with Pico (picophp.dev), a package manager that reads composer.json, and
   # runs the tests. Pico is new, so a failure here is reported but doesn't fail the run.
   pico:
