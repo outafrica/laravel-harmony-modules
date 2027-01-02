@@ -191,8 +191,9 @@ jobs:
       - *go
       - *rust
       - name: Take PHP away
+        # /bin is a link to /usr/bin, so the same php can be on the PATH twice.
         run: |
-          for php in $(which -a php | sort -u); do sudo mv "$php" "$php.hidden"; done
+          while php=$(command -v php); do sudo mv "$php" "$php.hidden" && hash -r; done
           ! command -v php
       - run: e2e/without-php.sh
 
