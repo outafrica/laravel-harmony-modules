@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2027-01-02)
 
 - CI checks that PHP's `module:make`, a Rust main app's and a Go main app's write the same modules and companions (`e2e/parity.sh`), and that a Rust and a Go main app make, build and serve modules on a runner without PHP (`e2e/without-php.sh`). A Go main app's `go.mod` now names its modules' folders as `./Modules/<Name>`, which Go needs to read them as folders
 - The docs show `module:make` in a Rust or Go main app, in both main-app guides, "Create a module" and the `module:make` reference, which now lists `--lang` too

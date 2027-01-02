@@ -159,7 +159,7 @@ func goApp(t *testing.T, goMod string) (string, *laraveltest.Client) {
 	})
 }
 
-const appGoMod = "module app\n\ngo 1.27\n\nrequire (\n\tgithub.com/outafrica/laravel-harmony-modules/go v0.4.0\n\tgo.laravel.com v0.7.0\n)\n"
+const appGoMod = "module app\n\ngo 1.27\n\nrequire (\n\tgithub.com/outafrica/laravel-harmony-modules/go v0.5.0\n\tgo.laravel.com v0.7.0\n)\n"
 
 func read(t *testing.T, path string) string {
 	t.Helper()
